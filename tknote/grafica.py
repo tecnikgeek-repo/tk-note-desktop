@@ -1,0 +1,636 @@
+"""Grafica di tk-note per computer: colori, foglio di stile, icone a tratto, finestre TK (stesso stile degli altri
+software TK: scheda navy arrotondata, senza barra di sistema)."""
+import os
+
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+
+from tknote import ACCENTO, ACCENTO_CHIARO, ACCENTO_SCURO
+
+NAVY = "#0f172a"
+NAVY_2 = "#1e293b"
+NAVY_3 = "#334155"
+GRIGIO_50 = "#f8fafc"
+GRIGIO_100 = "#f1f5f9"
+GRIGIO_200 = "#e2e8f0"
+GRIGIO_300 = "#cbd5e1"
+GRIGIO_400 = "#94a3b8"
+GRIGIO_500 = "#64748b"
+ROSSO = "#dc2626"
+ACCENTO_2 = "#f97316"
+
+# colori delle note: fondo, striscia (uguali all'app per telefono)
+COLORI_NOTA = [
+    ("Rosso", "#fee2e2", "#dc2626"), ("Arancione", "#ffedd5", "#ea580c"), ("Giallo", "#fef9c3", "#eab308"),
+    ("Verde", "#dcfce7", "#16a34a"), ("Azzurro", "#cffafe", "#0891b2"), ("Blu", "#dbeafe", "#2563eb"),
+    ("Viola", "#f3e8ff", "#9333ea"), ("Grigio", "#e2e8f0", "#475569"), ("Bianco", "#ffffff", "#94a3b8"),
+]
+
+
+def colore_nota(i):
+    return COLORI_NOTA[max(0, min(i, len(COLORI_NOTA) - 1))]
+
+
+ASPETTO_DOC = {"pdf": ("pdf", "#dc2626"), "excel": ("tabella", "#16a34a"), "word": ("doc", "#2563eb"),
+               "immagine": ("immagine", "#9333ea"), "altro": ("file", GRIGIO_500)}
+
+STILE = f"""
+QMainWindow {{ background:#eef1f6; }}
+QWidget {{ font-size:13px; color:{NAVY}; }}
+QWidget#tela, QWidget#pagina {{ background:transparent; }}
+QScrollArea {{ background:transparent; border:0; }}
+QFrame#testata {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {NAVY},stop:1 #1b2a4a); border-radius:16px; }}
+QFrame#barra {{ background:#ffffff; border-radius:16px; }}
+QFrame#card {{ background:#ffffff; border-radius:14px; }}
+QFrame#card:hover {{ background:{GRIGIO_50}; }}
+QFrame#cardfissa {{ background:#ffffff; border-radius:14px; }}
+QLabel#marchio {{ color:#fff; font-size:19px; font-weight:800; }}
+QLabel#sotto {{ color:{GRIGIO_300}; font-size:12px; font-weight:600; }}
+QLabel#titolosezione {{ color:{GRIGIO_500}; font-size:11px; font-weight:800; letter-spacing:1.5px; }}
+QLabel#titolopagina {{ color:{NAVY}; font-size:20px; font-weight:800; }}
+QLabel#nome {{ color:{NAVY}; font-size:14px; font-weight:800; }}
+QLabel#piccolo {{ color:{GRIGIO_500}; font-size:12px; font-weight:600; }}
+QLabel#vuototitolo {{ color:{NAVY}; font-size:16px; font-weight:800; }}
+QPushButton {{ background:#fff; border:1px solid {GRIGIO_300}; border-radius:10px; padding:0 14px; min-height:36px;
+  color:{NAVY}; font-weight:700; }}
+QPushButton:hover {{ background:{GRIGIO_100}; border-color:{GRIGIO_400}; }}
+QPushButton:disabled {{ color:{GRIGIO_300}; background:{GRIGIO_50}; }}
+QPushButton#ghost {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff; }}
+QPushButton#ghost:hover {{ background:rgba(255,255,255,.18); }}
+QPushButton#accento {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {ACCENTO_2},stop:1 {ACCENTO_SCURO});
+  border:0; color:#fff; font-weight:800; padding:0 18px; }}
+QPushButton#accento:hover {{ background:{ACCENTO}; }}
+QPushButton#mini {{ min-width:34px; max-width:34px; min-height:34px; max-height:34px; padding:0; border-radius:10px; }}
+QPushButton#miniscuro {{ min-width:36px; max-width:36px; min-height:36px; max-height:36px; padding:0; border-radius:10px;
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); }}
+QPushButton#miniscuro:hover {{ background:rgba(255,255,255,.2); }}
+QPushButton#nav {{ background:transparent; border:0; border-radius:10px; text-align:left; padding:0 12px;
+  min-height:40px; color:{NAVY_3}; font-weight:700; font-size:13.5px; }}
+QPushButton#nav:hover {{ background:{GRIGIO_100}; }}
+QPushButton#nav:checked {{ background:{ACCENTO_CHIARO}; color:{ACCENTO_SCURO}; }}
+QPushButton#pastiglia {{ background:#fff; border:1px solid {GRIGIO_200}; border-radius:15px; min-height:30px;
+  padding:0 12px; color:{GRIGIO_500}; font-weight:800; font-size:12px; }}
+QPushButton#pastiglia:checked {{ background:{NAVY}; border-color:{NAVY}; color:#fff; }}
+QPushButton#link {{ background:transparent; border:0; color:{ACCENTO_SCURO}; font-weight:800; padding:0 4px;
+  min-height:24px; }}
+QPushButton#link:hover {{ text-decoration:underline; }}
+QLineEdit {{ background:{GRIGIO_50}; border:1px solid {GRIGIO_200}; border-radius:10px; padding:0 12px; min-height:36px;
+  selection-background-color:{ACCENTO}; }}
+QLineEdit:focus {{ background:#fff; border:1px solid {ACCENTO}; }}
+QComboBox {{ background:#fff; border:1px solid {GRIGIO_200}; border-radius:10px; padding:0 12px; min-height:34px;
+  font-weight:700; }}
+QComboBox QAbstractItemView {{ background:#fff; selection-background-color:{ACCENTO_CHIARO};
+  selection-color:{NAVY}; border:1px solid {GRIGIO_200}; }}
+QCheckBox {{ color:{NAVY_3}; spacing:8px; }}
+QScrollBar:vertical {{ background:transparent; width:12px; margin:2px; }}
+QScrollBar::handle:vertical {{ background:{GRIGIO_300}; border-radius:5px; min-height:30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height:0; width:0; }}
+QScrollBar:horizontal {{ background:transparent; height:12px; margin:2px; }}
+QScrollBar::handle:horizontal {{ background:{GRIGIO_300}; border-radius:5px; min-width:30px; }}
+QProgressBar#sync {{ background:transparent; border:0; max-height:3px; min-height:3px; }}
+QProgressBar#sync::chunk {{ background:{ACCENTO}; }}
+QToolTip {{ background:{NAVY}; color:#fff; border:0; padding:5px 8px; }}
+QMenu {{ background:#fff; border:1px solid {GRIGIO_200}; border-radius:10px; padding:6px; }}
+QMenu::item {{ padding:8px 18px 8px 10px; border-radius:8px; color:{NAVY}; font-weight:600; }}
+QMenu::item:selected {{ background:{ACCENTO_CHIARO}; color:{NAVY}; }}
+QMenu::separator {{ height:1px; background:{GRIGIO_200}; margin:4px 8px; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{ background:#fff; }}
+QCalendarWidget QToolButton {{ color:{NAVY}; font-size:15px; font-weight:800; background:transparent; border:0;
+  padding:6px 10px; }}
+QCalendarWidget QToolButton:hover {{ background:{GRIGIO_100}; border-radius:8px; }}
+QCalendarWidget QAbstractItemView {{ background:#fff; selection-background-color:{ACCENTO};
+  selection-color:#fff; outline:0; font-size:13px; }}
+QTableWidget {{ background:#fff; border:0; gridline-color:{GRIGIO_200}; selection-background-color:{ACCENTO_CHIARO};
+  selection-color:{NAVY}; }}
+QHeaderView::section {{ background:{GRIGIO_100}; border:0; border-right:1px solid {GRIGIO_200};
+  border-bottom:1px solid {GRIGIO_200}; padding:4px 8px; color:{GRIGIO_500}; font-weight:800; }}
+QTabBar::tab {{ background:#fff; border:1px solid {GRIGIO_200}; border-bottom:0; border-top-left-radius:8px;
+  border-top-right-radius:8px; padding:6px 14px; margin-right:3px; font-weight:700; color:{GRIGIO_500}; }}
+QTabBar::tab:selected {{ background:{NAVY}; color:#fff; border-color:{NAVY}; }}
+QTabWidget::pane {{ border:0; }}
+QDialog#tk {{ background:transparent; }}
+QFrame#tkcarta {{ background:{NAVY}; border-radius:20px; border:1px solid {NAVY_3}; }}
+QDialog#tk QLabel {{ color:#fff; }}
+QDialog#tk QLabel#asotto {{ color:{GRIGIO_300}; }}
+QDialog#tk QLabel#errore {{ color:#fca5a5; font-weight:600; }}
+QDialog#tk QFrame#acard {{ background:{NAVY_2}; border-radius:14px; }}
+QDialog#tk QLabel#atitolo {{ color:#fdba74; font-size:11px; font-weight:800; letter-spacing:1.5px; }}
+QDialog#tk QLineEdit, QDialog#tk QComboBox, QDialog#tk QDateTimeEdit {{ background:{NAVY_2};
+  border:1px solid {NAVY_3}; color:#fff; border-radius:10px; padding:0 12px; min-height:38px;
+  selection-background-color:{ACCENTO}; }}
+QDialog#tk QLineEdit:focus, QDialog#tk QComboBox:focus {{ border-color:{ACCENTO_2}; }}
+QDialog#tk QComboBox QAbstractItemView {{ background:{NAVY_2}; color:#fff; selection-background-color:{ACCENTO}; }}
+QDialog#tk QCheckBox {{ color:#fff; }}
+QDialog#tk QPushButton#voce {{ background:{NAVY_2}; border:1px solid {NAVY_3}; color:#fff; text-align:left;
+  padding:0 14px; min-height:40px; }}
+QDialog#tk QPushButton#voce:hover {{ background:{NAVY_3}; }}
+QDialog#tk QPushButton#ghost {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff; }}
+QDialog#tk QTreeWidget {{ background:{NAVY_2}; border:1px solid {NAVY_3}; border-radius:12px; color:#fff;
+  padding:4px; outline:0; }}
+QDialog#tk QTreeWidget::item {{ padding:7px 4px; border-radius:8px; }}
+QDialog#tk QTreeWidget::item:selected {{ background:{ACCENTO}; color:#fff; }}
+QDialog#tk QTreeWidget::item:hover {{ background:{NAVY_3}; }}
+QLineEdit#titolonota {{ background:transparent; border:0; font-size:21px; font-weight:800; padding:0; min-height:36px; }}
+QPlainTextEdit#testonota {{ background:transparent; border:0; font-size:15px; selection-background-color:{ACCENTO};
+  selection-color:#fff; }}
+QLineEdit#voce {{ background:transparent; border:0; border-bottom:1px solid rgba(15,23,42,.08); border-radius:0;
+  padding:0 4px; font-size:14.5px; min-height:34px; }}
+QLineEdit#voce:focus {{ background:rgba(255,255,255,.55); border-bottom:1px solid {ACCENTO}; }}
+QPushButton#chip {{ background:rgba(255,255,255,.8); border:1px solid rgba(15,23,42,.12); border-radius:14px;
+  min-height:28px; padding:0 11px; font-weight:700; font-size:12px; }}
+QPushButton#chip:hover {{ background:#fff; border-color:{ACCENTO}; }}
+QPushButton#trasp {{ background:transparent; border:0; border-radius:8px; min-width:28px; max-width:28px;
+  min-height:28px; max-height:28px; padding:0; }}
+QPushButton#trasp:hover {{ background:rgba(15,23,42,.08); }}
+QFrame#toast {{ background:{NAVY}; border-radius:12px; }}
+QFrame#toast QLabel {{ color:#fff; font-weight:700; }}
+QFrame#toast QPushButton {{ background:transparent; border:0; color:#fdba74; font-weight:800; min-height:28px; }}
+QPlainTextEdit#lettura {{ background:#fff; border:0; border-radius:14px; padding:14px;
+  selection-background-color:{ACCENTO}; }}
+QFrame#contatto {{ background:#fff; border-radius:14px; }}
+"""
+
+
+# ───────────────────────── icone ─────────────────────────
+
+def ic(nome, colore=NAVY, lato=20):
+    """Icone a tratto disegnate qui (niente emoji: restano uguali su Windows, Mac e Linux)."""
+    pm = QPixmap(lato * 2, lato * 2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(lato * 2 / 24, lato * 2 / 24)
+    penna = QPen(QColor(colore), 2)
+    penna.setCapStyle(Qt.PenCapStyle.RoundCap)
+    penna.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(penna)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    L = lambda *a: p.drawLine(QPointF(a[0], a[1]), QPointF(a[2], a[3]))
+    R = lambda x, y, w, h, r=2: p.drawRoundedRect(QRectF(x, y, w, h), r, r)
+    C = lambda x, y, r: p.drawEllipse(QPointF(x, y), r, r)
+
+    def poly(*pts, chiudi=False):
+        path = QPainterPath(QPointF(*pts[0]))
+        for pt in pts[1:]:
+            path.lineTo(QPointF(*pt))
+        if chiudi:
+            path.closeSubpath()
+        p.drawPath(path)
+
+    n = nome
+    if n == "piu":
+        L(12, 5, 12, 19); L(5, 12, 19, 12)
+    elif n == "nota":
+        poly((5, 4), (19, 4), (19, 14), (14, 20), (5, 20), chiudi=True); poly((14, 20), (14, 14), (19, 14))
+        L(8, 9, 16, 9)
+    elif n == "lista":
+        poly((4, 7), (5.5, 8.5), (8, 6)); L(11, 7, 20, 7); poly((4, 13), (5.5, 14.5), (8, 12)); L(11, 13, 20, 13)
+        L(11, 19, 20, 19); C(6, 19, 1)
+    elif n == "cartella":
+        poly((3, 7), (3, 19), (21, 19), (21, 9), (11, 9), (9, 6), (3, 6), chiudi=True)
+    elif n == "persona":
+        C(12, 8, 4); poly((4, 20), (5, 16), (12, 13.5), (19, 16), (20, 20))
+    elif n == "calendario":
+        R(3, 5, 18, 16, 3); L(3, 10, 21, 10); L(8, 3, 8, 7); L(16, 3, 16, 7)
+    elif n == "cerca":
+        C(10.5, 10.5, 6.5); L(15.5, 15.5, 20, 20)
+    elif n == "impostazioni":
+        C(12, 12, 3)
+        for k in range(8):
+            import math
+            a = k * math.pi / 4
+            L(12 + 6.5 * math.cos(a), 12 + 6.5 * math.sin(a), 12 + 9 * math.cos(a), 12 + 9 * math.sin(a))
+        C(12, 12, 6.5)
+    elif n == "info":
+        C(12, 12, 9); L(12, 11, 12, 17); L(12, 7.5, 12, 7.6)
+    elif n == "griglia":
+        R(4, 4, 7, 7, 1.5); R(13, 4, 7, 7, 1.5); R(4, 13, 7, 7, 1.5); R(13, 13, 7, 7, 1.5)
+    elif n == "righe":
+        R(4, 4, 16, 6, 1.5); R(4, 14, 16, 6, 1.5)
+    elif n == "indietro":
+        poly((14, 5), (7, 12), (14, 19))
+    elif n == "avanti":
+        poly((10, 5), (17, 12), (10, 19))
+    elif n == "colore":
+        C(12, 12, 9); C(8, 10, 1.3); C(12, 7.5, 1.3); C(16, 10, 1.3); poly((12, 21), (12, 16), (15, 15))
+    elif n == "sveglia":
+        C(12, 13, 7.5); poly((12, 9), (12, 13), (15, 15)); L(4, 5, 7, 3); L(20, 5, 17, 3)
+    elif n == "altro":
+        C(6, 12, 1); C(12, 12, 1); C(18, 12, 1)
+    elif n == "spunta":
+        poly((5, 12), (10, 17), (19, 7))
+    elif n == "lucchetto":
+        R(5, 11, 14, 10, 3); p.drawArc(QRectF(8, 4, 8, 12), 0, 180 * 16); L(8, 10, 8, 11); L(16, 10, 16, 11)
+    elif n == "lucchetto-aperto":
+        R(5, 11, 14, 10, 3); p.drawArc(QRectF(8, 3, 8, 12), 20 * 16, 160 * 16); L(8, 9, 8, 11)
+    elif n == "cestino":
+        L(5, 7, 19, 7); R(7, 7, 10, 13); poly((9, 7), (9, 4), (15, 4), (15, 7)); L(10, 11, 10, 17); L(14, 11, 14, 17)
+    elif n == "archivio":
+        R(3, 4, 18, 5, 1.5); poly((5, 9), (5, 20), (19, 20), (19, 9)); L(10, 13, 14, 13)
+    elif n == "nuvola":
+        path = QPainterPath(QPointF(7, 18))
+        path.cubicTo(QPointF(2, 18), QPointF(2, 11), QPointF(7, 11))
+        path.cubicTo(QPointF(8, 5), QPointF(16, 5), QPointF(17, 10))
+        path.cubicTo(QPointF(22, 10), QPointF(22, 18), QPointF(17, 18))
+        path.closeSubpath()
+        p.drawPath(path)
+    elif n == "doc":
+        poly((6, 3), (14, 3), (19, 8), (19, 21), (6, 21), chiudi=True); poly((14, 3), (14, 8), (19, 8))
+        L(9, 13, 16, 13); L(9, 17, 16, 17)
+    elif n == "pdf":
+        poly((6, 3), (14, 3), (19, 8), (19, 21), (6, 21), chiudi=True); poly((14, 3), (14, 8), (19, 8))
+        p.setFont(p.font()); f = p.font(); f.setPixelSize(6); f.setBold(True); p.setFont(f)
+        p.drawText(QRectF(5, 11, 15, 8), Qt.AlignmentFlag.AlignCenter, "PDF")
+    elif n == "tabella":
+        R(3, 4, 18, 16, 2); L(3, 9, 21, 9); L(3, 14.5, 21, 14.5); L(9, 4, 9, 20); L(15, 4, 15, 20)
+    elif n == "immagine":
+        R(3, 5, 18, 14, 2); C(8.5, 9.5, 1.5); poly((4, 17), (10, 12), (14, 15), (17, 12), (20, 16))
+    elif n == "file":
+        poly((6, 3), (14, 3), (19, 8), (19, 21), (6, 21), chiudi=True); poly((14, 3), (14, 8), (19, 8))
+    elif n == "telefono":
+        path = QPainterPath(QPointF(6, 3))
+        path.lineTo(9, 3); path.lineTo(11, 8); path.lineTo(8.5, 9.5)
+        path.cubicTo(QPointF(10, 12.5), QPointF(11.5, 14), QPointF(14.5, 15.5))
+        path.lineTo(16, 13); path.lineTo(21, 15); path.lineTo(21, 18)
+        path.cubicTo(QPointF(21, 20), QPointF(19, 21), QPointF(17, 21))
+        path.cubicTo(QPointF(9, 20), QPointF(4, 15), QPointF(3, 7))
+        path.cubicTo(QPointF(3, 5), QPointF(4, 3), QPointF(6, 3))
+        p.drawPath(path)
+    elif n == "posta":
+        R(3, 5, 18, 14, 3); poly((4, 7), (12, 13), (20, 7))
+    elif n == "mappa":
+        path = QPainterPath(QPointF(12, 21))
+        path.cubicTo(QPointF(5, 14), QPointF(5, 10), QPointF(5, 9.5))
+        path.cubicTo(QPointF(5, 5.5), QPointF(8, 3), QPointF(12, 3))
+        path.cubicTo(QPointF(16, 3), QPointF(19, 5.5), QPointF(19, 9.5))
+        path.cubicTo(QPointF(19, 10), QPointF(19, 14), QPointF(12, 21))
+        p.drawPath(path); C(12, 9.5, 2.5)
+    elif n == "sito":
+        C(12, 12, 9); L(3, 12, 21, 12); p.drawEllipse(QPointF(12, 12), 4, 9)
+    elif n == "ripristina":
+        p.drawArc(QRectF(4, 4, 16, 16), 90 * 16, 270 * 16); poly((12, 1), (12, 4), (15, 4))
+    elif n == "lente+":
+        C(10.5, 10.5, 6.5); L(15.5, 15.5, 20, 20); L(10.5, 7.5, 10.5, 13.5); L(7.5, 10.5, 13.5, 10.5)
+    elif n == "lente-":
+        C(10.5, 10.5, 6.5); L(15.5, 15.5, 20, 20); L(7.5, 10.5, 13.5, 10.5)
+    elif n == "esterno":
+        poly((14, 4), (20, 4), (20, 10)); L(20, 4, 11, 13); poly((17, 14), (17, 20), (4, 20), (4, 7), (10, 7))
+    elif n == "modifica":
+        poly((4, 20), (5, 15), (16, 4), (20, 8), (9, 19), chiudi=True); L(14, 6, 18, 10)
+    elif n == "sposta":
+        poly((3, 7), (3, 19), (21, 19), (21, 9), (11, 9), (9, 6), (3, 6), chiudi=True); poly((10, 14), (15, 14))
+        poly((13, 12), (15, 14), (13, 16))
+    elif n == "aggiorna":
+        p.drawArc(QRectF(4, 4, 16, 16), 40 * 16, 270 * 16); poly((17, 3), (19, 8), (14, 9))
+    elif n == "copia":
+        R(8, 8, 12, 12, 2); poly((16, 8), (16, 4), (4, 4), (4, 16), (8, 16))
+    elif n == "chiudi":
+        L(6, 6, 18, 18); L(18, 6, 6, 18)
+    elif n == "su":
+        poly((6, 15), (12, 9), (18, 15))
+    elif n == "giu":
+        poly((6, 9), (12, 15), (18, 9))
+    elif n == "salva":
+        poly((4, 4), (17, 4), (20, 7), (20, 20), (4, 20), chiudi=True); R(8, 4, 8, 5, 1); R(7, 13, 10, 7, 1)
+    elif n == "esci":
+        poly((10, 4), (4, 4), (4, 20), (10, 20)); L(9, 12, 20, 12); poly((16, 8), (20, 12), (16, 16))
+    elif n == "allegato":
+        path = QPainterPath(QPointF(17, 11))
+        path.lineTo(11, 17)
+        path.cubicTo(QPointF(8, 20), QPointF(4, 16), QPointF(7, 13))
+        path.lineTo(14, 6)
+        path.cubicTo(QPointF(16, 4), QPointF(19, 7), QPointF(17, 9))
+        path.lineTo(10.5, 15.5)
+        path.cubicTo(QPointF(9.5, 16.5), QPointF(8, 15), QPointF(9, 14))
+        path.lineTo(14, 9)
+        p.drawPath(path)
+    elif n == "pin":
+        R(4, 7, 16, 10, 3); C(8.5, 12, .6); C(12, 12, .6); C(15.5, 12, .6)
+    elif n == "trascina":
+        for y in (7, 12, 17):
+            C(9, y, .8); C(15, y, .8)
+    p.end()
+    pm.setDevicePixelRatio(2)
+    return QIcon(pm)
+
+
+def ombra(w, sfocatura=26, giu=5, alfa=38):
+    e = QGraphicsDropShadowEffect(w)
+    e.setBlurRadius(sfocatura)
+    e.setOffset(0, giu)
+    e.setColor(QColor(15, 23, 42, alfa))
+    w.setGraphicsEffect(e)
+
+
+def pulsante(testo, al_clic=None, icona="", stile="", colore_icona=NAVY, tip=""):
+    b = QPushButton(testo)
+    if stile:
+        b.setObjectName(stile)
+    if icona:
+        b.setIcon(ic(icona, colore_icona, 18))
+        b.setIconSize(QSize(18, 18))
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    if tip:
+        b.setToolTip(tip)
+    if al_clic:
+        b.clicked.connect(al_clic)
+    return b
+
+
+def mini(icona, tip, al_clic, colore=NAVY, stile="mini"):
+    b = QPushButton()
+    b.setObjectName(stile)
+    b.setIcon(ic(icona, colore, 18))
+    b.setIconSize(QSize(18, 18))
+    b.setToolTip(tip)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.clicked.connect(al_clic)
+    return b
+
+
+def riquadro_icona(icona, colore, lato=44):
+    """Riquadro con icona, a sinistra nelle righe (come IconaRiga del telefono)."""
+    l = QLabel()
+    l.setFixedSize(lato, lato)
+    l.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    c = QColor(colore)
+    l.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},31); border-radius:{lato // 3}px;")
+    l.setPixmap(ic(icona, colore, lato // 2).pixmap(lato // 2, lato // 2))
+    return l
+
+
+def etichetta(testo, nome="", a_capo=False):
+    l = QLabel(testo)
+    if nome:
+        l.setObjectName(nome)
+    l.setWordWrap(a_capo)
+    return l
+
+
+# ───────────────────────── disposizione a scorrimento (note in griglia) ─────────────────────────
+
+class LayoutFluido(QLayout):
+    """Elementi uno accanto all'altro che vanno a capo (esempio «Flow layout» di Qt)."""
+
+    def __init__(self, parent=None, spazio=10):
+        super().__init__(parent)
+        self._el = []
+        self._spazio = spazio
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._el.append(item)
+
+    def count(self):
+        return len(self._el)
+
+    def itemAt(self, i):
+        return self._el[i] if 0 <= i < len(self._el) else None
+
+    def takeAt(self, i):
+        return self._el.pop(i) if 0 <= i < len(self._el) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return self._disponi(QRect(0, 0, w, 0), prova=True)
+
+    def setGeometry(self, r):
+        super().setGeometry(r)
+        self._disponi(r, prova=False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        s = QSize()
+        for it in self._el:
+            s = s.expandedTo(it.minimumSize())
+        return s
+
+    def _disponi(self, r, prova):
+        x, y, alto = r.x(), r.y(), 0
+        for it in self._el:
+            hint = it.sizeHint()
+            if x + hint.width() > r.right() + 1 and alto > 0:
+                x, y, alto = r.x(), y + alto + self._spazio, 0
+            if not prova:
+                it.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self._spazio
+            alto = max(alto, hint.height())
+        return y + alto - r.y()
+
+
+# ───────────────────────── finestre TK ─────────────────────────
+
+class TkDialog(QDialog):
+    """Scheda navy arrotondata con ombra, senza la barra di sistema; si trascina dal fondo."""
+
+    def __init__(self, parent, larghezza=460):
+        super().__init__(parent)
+        self.setObjectName("tk")
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setModal(True)
+        fuori = QVBoxLayout(self)
+        fuori.setContentsMargins(28, 22, 28, 34)
+        fuori.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        self.carta = QFrame(objectName="tkcarta")
+        self.carta.setFixedWidth(larghezza)
+        ombra(self.carta, 44, 12, 110)
+        fuori.addWidget(self.carta)
+        self.corpo = QVBoxLayout(self.carta)
+        self.corpo.setContentsMargins(26, 24, 26, 24)
+        self.corpo.setSpacing(12)
+        self._drag = None
+
+    def testa(self, pixmap, titolo, sotto=""):
+        riga = QHBoxLayout()
+        riga.setSpacing(14)
+        if pixmap is not None:
+            ico = QLabel()
+            ico.setPixmap(pixmap)
+            ico.setAlignment(Qt.AlignmentFlag.AlignTop)
+            riga.addWidget(ico)
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        t = QLabel(titolo)
+        t.setWordWrap(True)
+        t.setStyleSheet("font-size:19px; font-weight:800; color:#ffffff;")
+        col.addWidget(t)
+        if sotto:
+            s = QLabel(sotto)
+            s.setObjectName("asotto")
+            s.setWordWrap(True)
+            col.addWidget(s)
+        riga.addLayout(col, 1)
+        self.corpo.addLayout(riga)
+
+    def pulsanti(self, voci):
+        """voci = [(testo, stile, funzione)] — stile «accento» o «ghost»."""
+        riga = QHBoxLayout()
+        riga.setSpacing(8)
+        riga.addStretch(1)
+        for testo, stile, f in voci:
+            b = QPushButton(testo)
+            b.setObjectName(stile)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(f)
+            if stile == "accento":
+                b.setDefault(True)
+            riga.addWidget(b)
+        self.corpo.addLayout(riga)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, e):
+        if self._drag is not None and e.buttons() & Qt.MouseButton.LeftButton:
+            self.move(e.globalPosition().toPoint() - self._drag)
+
+    def mouseReleaseEvent(self, e):
+        self._drag = None
+
+
+def _icona_tipo(tipo):
+    nomi = {"info": ("info", "#7dd3fc"), "avviso": ("info", "#fbbf24"), "domanda": ("info", "#fdba74"),
+            "ok": ("spunta", "#86efac"), "cestino": ("cestino", "#fca5a5")}
+    nome, colore = nomi.get(tipo, nomi["info"])
+    box = QPixmap(52, 52)
+    box.fill(Qt.GlobalColor.transparent)
+    p = QPainter(box)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, 22))
+    p.drawRoundedRect(0, 0, 52, 52, 16, 16)
+    p.drawPixmap(10, 10, ic(nome, colore, 32).pixmap(32, 32))
+    p.end()
+    return box
+
+
+def scelta(parent, titolo, testo, voci, tipo="domanda"):
+    """Domanda con più pulsanti [(testo, 'accento'|'ghost')]. Indice scelto, -1 se chiusa."""
+    d = TkDialog(parent, 440)
+    d.testa(_icona_tipo(tipo), titolo)
+    if testo:
+        l = QLabel(testo)
+        l.setWordWrap(True)
+        l.setTextFormat(Qt.TextFormat.PlainText)
+        l.setStyleSheet("font-size:14px; color:#e2e8f0;")
+        d.corpo.addWidget(l)
+    esito = {"i": -1}
+    d.pulsanti([(t, s, (lambda _=False, k=i: (esito.__setitem__("i", k), d.accept()))) for i, (t, s) in
+                enumerate(voci)])
+    d.exec()
+    return esito["i"]
+
+
+def avviso(parent, testo, titolo="tk-note", tipo="info"):
+    scelta(parent, titolo, testo, [("OK", "accento")], tipo)
+
+
+def conferma(parent, titolo, testo, si="Elimina", tipo="domanda"):
+    return scelta(parent, titolo, testo, [("Annulla", "ghost"), (si, "accento")], tipo) == 1
+
+
+def chiedi_testo(parent, titolo, iniziale="", etichetta_campo="", password=False, sotto=""):
+    """Un campo di testo; None se annullato."""
+    d = TkDialog(parent, 440)
+    d.testa(None, titolo, sotto)
+    campo = QLineEdit(iniziale)
+    if etichetta_campo:
+        campo.setPlaceholderText(etichetta_campo)
+    if password:
+        campo.setEchoMode(QLineEdit.EchoMode.Password)
+    campo.selectAll()
+    d.corpo.addWidget(campo)
+    esito = {"v": None}
+
+    def ok():
+        esito["v"] = campo.text().strip()
+        d.accept()
+    campo.returnPressed.connect(ok)
+    d.pulsanti([("Annulla", "ghost", d.reject), ("OK", "accento", ok)])
+    d.exec()
+    return esito["v"]
+
+
+def scegli(parent, titolo, voci, attuale=None):
+    """Elenco di scelte come il foglio dal basso del telefono: voci = [(valore, icona, testo)]."""
+    d = TkDialog(parent, 400)
+    d.testa(None, titolo)
+    esito = {"v": None}
+    for valore, icona, testo in voci:
+        b = QPushButton("  " + testo)
+        b.setObjectName("voce")
+        b.setIcon(ic(icona, "#fdba74" if valore == attuale else "#cbd5e1", 18))
+        b.setIconSize(QSize(18, 18))
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.clicked.connect(lambda _=False, v=valore: (esito.__setitem__("v", v), d.accept()))
+        d.corpo.addWidget(b)
+    d.pulsanti([("Annulla", "ghost", d.reject)])
+    d.exec()
+    return esito["v"]
+
+
+class StatoVuoto(QWidget):
+    """Riquadro «niente da mostrare» con icona."""
+
+    def __init__(self, icona, titolo, sotto):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 40, 24, 40)
+        v.setSpacing(6)
+        box = QLabel()
+        box.setFixedSize(64, 64)
+        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.setStyleSheet(f"background:{ACCENTO_CHIARO}; border-radius:20px;")
+        box.setPixmap(ic(icona, ACCENTO_SCURO, 32).pixmap(32, 32))
+        v.addWidget(box, 0, Qt.AlignmentFlag.AlignHCenter)
+        t = etichetta(titolo, "vuototitolo")
+        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(t)
+        s = etichetta(sotto, "piccolo", True)
+        s.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(s)
+
+
+class Cliccabile(QFrame):
+    """Card che risponde al clic sinistro (apre) e al destro (menu)."""
+    clic = Signal()
+    menu = Signal(QPoint)
+
+    def __init__(self, nome="card"):
+        super().__init__()
+        self.setObjectName(nome)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clic.emit()
+        super().mouseReleaseEvent(e)
+
+    def contextMenuEvent(self, e):
+        self.menu.emit(e.globalPos())
+
+
+def stile_completo():
+    """Foglio di stile con la freccia delle tendine (un'immagine disegnata qui: serve un file, Qt non legge icone)."""
+    import tempfile
+    percorso = os.path.join(tempfile.gettempdir(), "tk-note-freccia.png")
+    try:
+        ic("giu", GRIGIO_500, 14).pixmap(28, 28).save(percorso)
+        url = percorso.replace("\\", "/")
+        freccia = (f"QComboBox::drop-down {{ border:0; width:30px; }}"
+                   f" QComboBox::down-arrow {{ image:url({url}); width:14px; height:14px; }}")
+    except Exception:  # noqa: BLE001
+        freccia = ""
+    return STILE + freccia

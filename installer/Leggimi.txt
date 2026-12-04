@@ -1,0 +1,41 @@
+tk-note - note colorate, liste e cartelle dei clienti
+=====================================================
+
+COME SI USA
+1. Estrai questa cartella dove vuoi (Documenti, Desktop, anche una pennetta USB).
+2. Doppio clic su "Avvia tk-note.cmd" la prima volta. Al primo avvio compare nella cartella
+   l'icona "tk-note": da lì in poi usa quella. Se sposti la cartella, riavvia dal .cmd.
+3. "Nuova nota" o "Nuova lista" in alto; in "Cartelle" una cartella per ogni cliente o lavoro,
+   con dentro note, liste e documenti (PDF, Excel, Word, foto: si trascinano dentro dal computer).
+
+LE STESSE NOTE DEL TELEFONO
+In Impostazioni -> "Collega Google Drive", con lo stesso account Google dell'app tk-note per
+Android e iPhone: note, cartelle e documenti restano uguali su computer e telefoni e si
+sincronizzano da soli (all'apertura, dopo ogni modifica e ogni 30 secondi).
+
+COSA RESTA SUL COMPUTER
+- Tutto nella cartella "Dati", accanto ad "app": note, liste, cartelle, documenti e impostazioni.
+  Il PIN delle note protette e l'accesso a Google Drive sono cifrati e validi solo per il tuo
+  utente di Windows.
+- Gli aggiornamenti automatici sostituiscono solo la cartella "app": "Dati" non viene toccata.
+- Copia di sicurezza: Impostazioni -> "Crea una copia" (un file ZIP, lo stesso formato del telefono).
+
+COSA VA IN RETE
+- Google Drive, solo se lo colleghi: lo spazio riservato a tk-note del tuo Drive (tk-note non
+  vede gli altri tuoi file).
+- pietrodefilippis.it: controllo degli aggiornamenti; statistiche anonime solo se le permetti
+  (nome, versione, sistema e un codice casuale, una volta al giorno; si cambiano in Informazioni).
+
+SE WINDOWS BLOCCA L'AVVIO
+Tasto destro sul file ZIP scaricato -> Proprieta' -> spunta "Sblocca" -> OK, poi estrai di nuovo.
+
+LICENZA
+tk-note è software libero: GNU Affero General Public License v3.0 (AGPL-3.0), senza alcuna
+garanzia. Tutte le funzioni per tutti; una donazione è libera e non sblocca nulla.
+Codice sorgente: https://github.com/tecnikgeek-repo/tk-note-desktop
+Licenze dei componenti inclusi: cartella "app\licenze" (e Informazioni -> Licenze e codice sorgente).
+Il nome tk-note e il logo non sono coperti dalla licenza (AGPL sez. 7): una versione
+modificata deve avere un nome diverso.
+
+Sviluppato da TecnikGeek - https://pietrodefilippis.it
+Termini: https://pietrodefilippis.it/termini-e-condizioni/
