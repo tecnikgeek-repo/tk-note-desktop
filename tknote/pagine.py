@@ -146,6 +146,11 @@ class PaginaCartella(Pagina):
         agg = pulsante("Aggiungi", None, "piu", "accento", "#ffffff")
         agg.clicked.connect(self._menu_aggiungi)
         self.azioni.addWidget(agg)
+        from tknote import coppia
+        self.b_preventivo = pulsante("Preventivo con tk-clienti", lambda: coppia.fai_preventivo(ctx, self.c), "doc", "",
+                                     tip="Apre tk-clienti con i dati di questo cliente")
+        self.b_preventivo.setVisible(c.cliente)
+        self.azioni.insertWidget(0, self.b_preventivo)
         self.azioni.addWidget(mini("altro", "Modifica, sposta, elimina",
                                    lambda: azioni_cartella(ctx, self, self.c, None)))
 
@@ -188,6 +193,7 @@ class PaginaCartella(Pagina):
             QTimer.singleShot(0, self.ctx.indietro)
             return
         self.l_titolo.setText(c.nome)
+        self.b_preventivo.setVisible(c.cliente)
         percorso = a.percorso(c.padre)
         self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
         if c.cliente and (c.telefono or c.email or c.indirizzo):

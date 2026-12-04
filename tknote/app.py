@@ -14,7 +14,7 @@ from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QProgressBar, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
 
-from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, dati, pro, updater, vault)
+from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, coppia, dati, pro, updater, vault)
 from tknote.comuni import Sicurezza, chiedi_pin
 from tknote.dati import Archivio, Nota, RigaLista, apri_database
 from tknote.editor import EditorNota, Lettore
@@ -350,6 +350,12 @@ class MainWindow(QMainWindow):
         self._nota_avvisata = None
         self.timer_promemoria = QTimer(self, interval=20000, timeout=self._controlla_promemoria)
         self.timer_promemoria.start()
+        # coppia con tk-clienti: battito ogni 10 secondi, casella delle richieste ogni 2
+        coppia.battito()
+        self.timer_battito = QTimer(self, interval=10000, timeout=coppia.battito)
+        self.timer_battito.start()
+        self.timer_coppia = QTimer(self, interval=2000, timeout=self._arrivi)
+        self.timer_coppia.start()
         self.sezione("note")
         self._stato_sync()
         _ = self._dispositivo  # creato qui, non nel thread della sincronizzazione
@@ -691,6 +697,15 @@ class MainWindow(QMainWindow):
                                  QIcon(render_icon(64)), 15000)
         QApplication.alert(self, 0)
 
+    def _arrivi(self):
+        if QApplication.activeModalWidget() is not None:
+            return  # una finestra di dialogo aperta: la richiesta aspetta
+        p = self._pagina_attuale()
+        if isinstance(p, EditorNota):
+            p.salva()
+        if coppia.controlla_arrivi(self):
+            self._in_primo_piano()
+
     def _in_primo_piano(self):
         if self.isMinimized():
             self.showNormal()
@@ -707,6 +722,7 @@ class MainWindow(QMainWindow):
     # ── finestra ──
     def changeEvent(self, e):
         if e.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            QTimer.singleShot(0, self._arrivi)
             # documenti salvati da altri programmi e novità dagli altri dispositivi
             try:
                 self.archivio.controlla_documenti()
@@ -721,6 +737,7 @@ class MainWindow(QMainWindow):
             self.toast.mostra(self.toast.testo.text(), self.toast._f)
 
     def closeEvent(self, e):
+        coppia.battito(chiuso=True)
         p = self._pagina_attuale()
         if isinstance(p, EditorNota):
             p.salva()
