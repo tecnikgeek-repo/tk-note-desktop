@@ -155,11 +155,14 @@ class PaginaCartella(Pagina):
 
     def _menu_aggiungi(self):
         from tknote.comuni import _menu
+        from tknote.modifica_foglio import nuovo_foglio
         ctx = self.ctx
         _menu(self, [
             ("nota", "Nota", lambda: ctx.nuova_nota(False, self.cid)),
             ("lista", "Lista", lambda: ctx.nuova_nota(True, self.cid)),
+            ("spunta", "Conto da incassare (fattura e pagamenti)", lambda: ctx.nuova_nota(False, self.cid, conto=True)),
             ("cartella", "Sottocartella", lambda: nuova_cartella(ctx, self.cid)),
+            ("tabella", "Nuovo foglio Excel da compilare", lambda: nuovo_foglio(ctx, self.cid)),
             ("allegato", "Documento dal computer…", self._scegli_file),
         ], None)
 

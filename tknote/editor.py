@@ -3,11 +3,12 @@ Gemelli di lib/schermate/nota.dart e lettore.dart del telefono."""
 import os
 
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap, QTextCharFormat
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPlainTextEdit,
-                               QPushButton, QScrollArea, QTableView, QTabWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QTableView, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from tknote import ACCENTO_SCURO, dati, lettura
+from tknote.conto import Conto
 from tknote.comuni import (Pagina, apri_con_altro, apri_url, azioni_documento, cambia_protezione,
                            cestina_con_annulla, copia_testo, dialogo_promemoria, prossimo_promemoria,
                            scegli_cartella, svuota)
@@ -126,7 +127,7 @@ class EditorNota(Pagina):
         fv.setSpacing(6)
         self.titolo = QLineEdit(n.titolo)
         self.titolo.setObjectName("titolonota")
-        self.titolo.setPlaceholderText("Titolo")
+        self.titolo.setPlaceholderText("Cliente o descrizione" if n.conto else "Titolo")
         self.titolo.textEdited.connect(lambda _: self.modificato())
         self.titolo.returnPressed.connect(self._dopo_titolo)
         fv.addWidget(self.titolo)
@@ -153,8 +154,19 @@ class EditorNota(Pagina):
 
     def _costruisci_zona(self):
         svuota(self.zona)
-        self.voci, self.testo = [], None
-        if not self.n.lista:
+        self.voci, self.testo, self.conto = [], None, None
+        if self.n.conto:
+            from tknote.conto_ui import PannelloConto
+            self.conto = Conto.da_testo(self.n.testo)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background:transparent; }")
+            self.pannello = PannelloConto(self.ctx, self.conto, colore_nota(self.n.colore)[2], self.modificato,
+                                          lambda: self.titolo.text())
+            scroll.setWidget(self.pannello)
+            self.zona.addWidget(scroll, 1)
+        elif not self.n.lista:
             self.testo = QPlainTextEdit()
             self.testo.setObjectName("testonota")
             self.testo.setPlaceholderText("Scrivi qui…")
@@ -241,7 +253,9 @@ class EditorNota(Pagina):
     def _leggi(self):
         n = self.n
         n.titolo = self.titolo.text()
-        if n.lista:
+        if n.conto and self.conto is not None:
+            n.testo = self.conto.testo
+        elif n.lista:
             n.righe = [v.riga for v in self.voci]
         elif self.testo is not None:
             n.testo = self.testo.toPlainText()
@@ -256,7 +270,8 @@ class EditorNota(Pagina):
             return
         self._leggi()
         n = self.n
-        if n.id == 0 and n.vuota:
+        if n.id == 0 and (n.vuota or (n.conto and not n.titolo.strip() and not self.conto.fattura
+                                       and not self.conto.importo and not self.conto.pagamenti)):
             return
         ist = self._istantanea()
         if ist == self._salvata:
@@ -286,7 +301,8 @@ class EditorNota(Pagina):
         n, a = self.n, self.ctx.archivio
         _, fondo, striscia = colore_nota(n.colore)
         self.foglio.colori(fondo, striscia)
-        self.l_titolo.setText(("Lista" if n.lista else "Nota") + ("  ·  fatta" if n.fatta else ""))
+        tipo = "Conto da incassare" if n.conto else ("Lista" if n.lista else "Nota")
+        self.l_titolo.setText(tipo + ("  ·  fatta" if n.fatta else ""))
         dove = a.nome_percorso(n.cartella) if n.cartella else "Note"
         self.l_sotto.setText(dove + ("  ·  nell'archivio" if n.archiviata else ""))
         self.b_colore.setIcon(ic("colore", striscia, 18))
@@ -367,7 +383,9 @@ class EditorNota(Pagina):
         voci = [("spunta", "Segna da fare" if n.fatta else "Segna come fatta", self._fatta),
                 ("sposta", "Sposta in una cartella", self._sposta),
                 ("copia", "Copia il testo", self._copia)]
-        if n.lista:
+        if n.conto:
+            voci.insert(0, ("posta", "Manda il riepilogo al cliente", lambda: self.pannello._manda()))
+        elif n.lista:
             voci.append(("nota", "Trasforma in nota di testo", self._trasforma))
             voci.append(("spunta", "Togli le voci fatte", self._togli_fatte))
         else:
@@ -447,6 +465,7 @@ class ModelloFoglio(QAbstractTableModel):
         super().__init__()
         self.righe = righe
         self.colonne = max((len(r) for r in righe), default=0)
+        self.evid = {}  # (riga, colonna) → True se è il risultato attuale della ricerca
 
     def rowCount(self, parent=QModelIndex()):
         return len(self.righe)
@@ -458,6 +477,10 @@ class ModelloFoglio(QAbstractTableModel):
         if ruolo in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             r = self.righe[i.row()]
             return r[i.column()] if i.column() < len(r) else ""
+        if ruolo == Qt.ItemDataRole.BackgroundRole:
+            e = self.evid.get((i.row(), i.column()))
+            if e is not None:
+                return QBrush(QColor("#fdba74" if e else "#fef08a"))
         return None
 
     def headerData(self, s, o, ruolo=Qt.ItemDataRole.DisplayRole):
@@ -486,8 +509,19 @@ class Lettore(Pagina):
         self.b_piu = mini("lente+", "Ingrandisci (Ctrl++)", lambda: self._zoom(1))
         for w in (self.b_meno, self.l_zoom, self.b_piu):
             self.azioni.addWidget(w)
+        from tknote.modifica_foglio import modifica_foglio
+        from tknote.stampa import stampa_documento
+        self.b_cerca = mini("cerca", "Cerca nel documento (Ctrl+F)", self.cerca_dentro)
+        self.b_stampa = mini("stampa", "Stampa (Ctrl+P)", lambda: stampa_documento(ctx, self.d, self._letto))
+        self.b_modifica = pulsante("Modifica il foglio", lambda: modifica_foglio(ctx, self.d), "modifica", "accento",
+                                   "#ffffff")
+        for w in (self.b_cerca, self.b_stampa, self.b_modifica):
+            self.azioni.addWidget(w)
         self.azioni.addWidget(pulsante("Apri con un altro programma", lambda: apri_con_altro(ctx, self.d), "esterno"))
         self.azioni.addWidget(mini("altro", "Altro", lambda: azioni_documento(ctx, self, self.d, None)))
+        from PySide6.QtGui import QKeySequence, QShortcut
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=lambda: self.b_stampa.isVisible() and self.b_stampa.click())
+        self._barra_cerca()
         self.area = QVBoxLayout()
         self.corpo.addLayout(self.area, 1)
         self._carica()
@@ -520,6 +554,9 @@ class Lettore(Pagina):
         svuota(self.area)
         self._pdf = None
         self.vista = None
+        self._letto = None
+        self._tabelle = []
+        self._chiudi_cerca()
         f = self.ctx.archivio.file_di(d)
         con_zoom = True
         try:
@@ -540,6 +577,10 @@ class Lettore(Pagina):
         self.l_zoom.setText(f"{round(self.zoom * 100)}%")
         for w in (self.b_meno, self.l_zoom, self.b_piu):
             w.setVisible(con_zoom)
+        from tknote.modifica_foglio import MODIFICABILI
+        self.b_cerca.setVisible(con_zoom and d.tipo != dati.IMMAGINE)
+        self.b_stampa.setVisible(con_zoom)
+        self.b_modifica.setVisible(con_zoom and d.estensione in MODIFICABILI and isinstance(self._letto, list))
 
     def _non_disponibile(self, d):
         box = QFrame(objectName="cardfissa")
@@ -611,6 +652,7 @@ class Lettore(Pagina):
             scala = 1.4 * self.zoom * rapporto
             pix = self._pdf[i].get_pixmap(matrix=fitz.Matrix(scala, scala), alpha=False)
             img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()
+            self._colora_pagina(img, i, scala)
             pm = QPixmap.fromImage(img)
             pm.setDevicePixelRatio(rapporto)
             self._pagine[i].setPixmap(pm)
@@ -652,6 +694,7 @@ class Lettore(Pagina):
         with open(f, "rb") as fh:
             b = fh.read(20 * 1024 * 1024)
         r = lettura.leggi_documento(d.estensione, b)
+        self._letto = r
         if isinstance(r, list):
             fogli = [x for x in r if x.righe] or r
             if not fogli:
@@ -712,6 +755,172 @@ class Lettore(Pagina):
             self._disegna_immagine()
         else:
             self._disegna_testo()
+
+    # ── cerca nel documento ──
+    def _barra_cerca(self):
+        self.f_cerca = QFrame(objectName="cardfissa")
+        h = QHBoxLayout(self.f_cerca)
+        h.setContentsMargins(12, 6, 8, 6)
+        h.setSpacing(8)
+        ico = QLabel()
+        ico.setPixmap(ic("cerca", GRIGIO_500, 18).pixmap(18, 18))
+        h.addWidget(ico)
+        self.e_cerca = QLineEdit()
+        self.e_cerca.setPlaceholderText("Cerca nel documento")
+        self.e_cerca.textEdited.connect(lambda _: self._timer_cerca.start())
+        self.e_cerca.returnPressed.connect(lambda: self._vai(1))
+        self.e_cerca.installEventFilter(self)
+        h.addWidget(self.e_cerca, 1)
+        self.l_trovati = etichetta("", "piccolo")
+        self.l_trovati.setMinimumWidth(110)
+        self.l_trovati.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        h.addWidget(self.l_trovati)
+        h.addWidget(mini("su", "Precedente (Maiusc+Invio)", lambda: self._vai(-1)))
+        h.addWidget(mini("giu", "Successivo (Invio)", lambda: self._vai(1)))
+        h.addWidget(mini("chiudi", "Chiudi la ricerca (Esc)", self._chiudi_cerca))
+        self.f_cerca.hide()
+        self.corpo.addWidget(self.f_cerca)
+        self._timer_cerca = QTimer(self, singleShot=True, interval=250, timeout=lambda: self._cerca(self.e_cerca.text()))
+        self._trovati, self._attuale = [], -1
+
+    def eventFilter(self, o, e):
+        if o is self.e_cerca and e.type() == QEvent.Type.KeyPress and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) \
+                and e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._vai(-1)
+            return True
+        return super().eventFilter(o, e)
+
+    def cerca_dentro(self):
+        """Ctrl+F nel lettore: la barra di ricerca (vero se il documento si può cercare)."""
+        if not self.b_cerca.isVisible():
+            return False
+        self.f_cerca.show()
+        self.e_cerca.setFocus()
+        self.e_cerca.selectAll()
+        return True
+
+    def esc(self):
+        if self.f_cerca.isVisible():
+            self._chiudi_cerca()
+            return True
+        return False
+
+    def _chiudi_cerca(self):
+        if not hasattr(self, "f_cerca"):
+            return
+        self.f_cerca.hide()
+        self.e_cerca.clear()
+        if self._trovati or self.l_trovati.text():
+            self._cerca("")
+
+    def _cerca(self, q):
+        q = q.strip()
+        self._trovati, self._attuale = [], -1
+        if q:
+            ql = q.lower()
+            try:
+                if self._pdf is not None:
+                    for i in range(len(self._pagine)):
+                        for r in self._pdf[i].search_for(q):
+                            self._trovati.append((i, r))
+                elif self._tabelle:
+                    for k, t in enumerate(self._tabelle):
+                        for ri, riga in enumerate(t.model().righe):
+                            for ci, v in enumerate(riga):
+                                if ql in v.lower():
+                                    self._trovati.append((k, ri, ci))
+                elif isinstance(self.vista, QPlainTextEdit):
+                    doc = self.vista.document()
+                    c = doc.find(q)
+                    while not c.isNull() and len(self._trovati) < 5000:
+                        self._trovati.append(c)
+                        c = doc.find(q, c)
+            except Exception:
+                self._trovati = []
+            del self._trovati[5000:]
+            if self._trovati:
+                self._attuale = 0
+        self.l_trovati.setText("" if not q else ("Nessun risultato" if not self._trovati else
+                                                 f"1 di {len(self._trovati)}"))
+        self._colora(tutto=True)
+
+    def _vai(self, verso):
+        if not self._trovati:
+            if self.e_cerca.text().strip() and self._timer_cerca.isActive():
+                self._timer_cerca.stop()
+                self._cerca(self.e_cerca.text())
+            return
+        prima = self._attuale
+        self._attuale = (self._attuale + verso) % len(self._trovati)
+        self.l_trovati.setText(f"{self._attuale + 1} di {len(self._trovati)}")
+        self._colora(tutto=False, prima=prima)
+
+    def _colora(self, tutto, prima=-1):
+        t, k = self._trovati, self._attuale
+        if self._pdf is not None:
+            if tutto:
+                self._disegna_pdf()
+            else:
+                for i in {t[prima][0], t[k][0]}:
+                    self._ridisegna_pagina(i)
+            if k >= 0:
+                i, r = t[k]
+                l = self._pagine[i]
+                y = l.y() + int(r.y0 * 1.4 * self.zoom) - 120
+                self.vista.verticalScrollBar().setValue(max(0, y))
+        elif self._tabelle:
+            for m in (x.model() for x in self._tabelle):
+                m.evid = {}
+            for n, (tab, r, c) in enumerate(t):
+                self._tabelle[tab].model().evid[(r, c)] = n == k
+            for x in self._tabelle:
+                x.viewport().update()
+            if k >= 0:
+                tab, r, c = t[k]
+                self.vista.setCurrentIndex(tab)
+                tv = self._tabelle[tab]
+                tv.scrollTo(tv.model().index(r, c), QTableView.ScrollHint.PositionAtCenter)
+        elif isinstance(self.vista, QPlainTextEdit):
+            sel = []
+            for n, c in enumerate(t):
+                x = QTextEdit.ExtraSelection()
+                f = QTextCharFormat()
+                f.setBackground(QColor("#fdba74" if n == k else "#fef08a"))
+                x.format, x.cursor = f, c
+                sel.append(x)
+            self.vista.setExtraSelections(sel)
+            if k >= 0:
+                c = self.vista.textCursor()
+                c.setPosition(t[k].selectionStart())
+                self.vista.setTextCursor(c)
+                self.vista.centerCursor()
+
+    def _colora_pagina(self, img, i, scala):
+        trovati = [(n, r) for n, (p, r) in enumerate(self._trovati) if p == i] if self._pdf is not None else []
+        if not trovati:
+            return
+        p = QPainter(img)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        for n, r in trovati:
+            p.fillRect(QRectF(r.x0 * scala, r.y0 * scala, r.width * scala, r.height * scala),
+                       QColor("#fdba74" if n == self._attuale else "#fef08a"))
+        p.end()
+
+    def _ridisegna_pagina(self, i):
+        if self._pdf is None:
+            return
+        import pymupdf as fitz
+        try:
+            rapporto = self.devicePixelRatioF()
+            scala = 1.4 * self.zoom * rapporto
+            pix = self._pdf[i].get_pixmap(matrix=fitz.Matrix(scala, scala), alpha=False)
+            img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()
+            self._colora_pagina(img, i, scala)
+            pm = QPixmap.fromImage(img)
+            pm.setDevicePixelRatio(rapporto)
+            self._pagine[i].setPixmap(pm)
+        except Exception:
+            pass
 
     def keyPressEvent(self, e):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:

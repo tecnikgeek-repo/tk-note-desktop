@@ -80,9 +80,11 @@ class Nota:
 
     def __init__(self, id=0, uid="", agg=0, cartella=None, lista=False, titolo="", testo="", righe=None, colore=2,
                  fatta=False, protetta=False, archiviata=False, promemoria=0, ripeti=MAI, creata=0, modificata=0,
-                 cestinata=0):
+                 cestinata=0, conto=False):
         self.id, self.uid, self.agg, self.cartella = id, uid, agg, cartella
         self.lista, self.titolo, self.testo = lista, titolo, testo
+        # conto da incassare (lista = 2 nel database): fattura e pagamenti stanno nel testo, vedi conto.py
+        self.conto = conto
         self.righe = righe if righe is not None else []
         self.colore, self.fatta, self.protetta, self.archiviata = colore, fatta, protetta, archiviata
         self.promemoria, self.ripeti = promemoria, ripeti
@@ -117,12 +119,12 @@ class Nota:
                    lista=m["lista"] == 1, titolo=m["titolo"], testo=m["testo"], righe=righe, colore=m["colore"],
                    fatta=m["fatta"] == 1, protetta=m["protetta"] == 1, archiviata=m["archiviata"] == 1,
                    promemoria=m["promemoria"], ripeti=max(0, min(m["ripeti"], len(RIPETI) - 1)),
-                   creata=m["creata"], modificata=m["modificata"], cestinata=m["cestinata"])
+                   creata=m["creata"], modificata=m["modificata"], cestinata=m["cestinata"], conto=m["lista"] == 2)
 
     @property
     def mappa(self):
         m = {"id": self.id} if self.id > 0 else {}
-        m.update(uid=self.uid, agg=self.agg, cartella=self.cartella, lista=1 if self.lista else 0,
+        m.update(uid=self.uid, agg=self.agg, cartella=self.cartella, lista=2 if self.conto else (1 if self.lista else 0),
                  titolo=self.titolo, testo=self.testo,
                  righe=json.dumps([{"t": r.testo, "f": r.fatta} for r in self.righe], ensure_ascii=False,
                                   separators=(",", ":")),

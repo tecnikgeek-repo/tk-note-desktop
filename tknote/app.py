@@ -333,7 +333,7 @@ class MainWindow(QMainWindow):
         self.regista.cambiato.connect(self._stato_sync)
 
         for tasto, f in (("Ctrl+N", lambda: self.nuova_nota(False)), ("Ctrl+Shift+N", lambda: self.nuova_nota(True)),
-                         ("Ctrl+F", lambda: self.sezione("cerca")), ("Esc", self.indietro),
+                         ("Ctrl+F", self._ctrl_f), ("Esc", self._esc),
                          ("F5", self.regista.subito)):
             QShortcut(QKeySequence(tasto), self, activated=f)
 
@@ -471,16 +471,32 @@ class MainWindow(QMainWindow):
         p.deleteLater()
         self._mostra(self._pagina_attuale())
 
+    def _ctrl_f(self):
+        """Ctrl+F: dentro un documento cerca lì, altrimenti apre la ricerca di tutte le note."""
+        p = self._pagina_attuale()
+        if hasattr(p, "cerca_dentro") and p.cerca_dentro():
+            return
+        self.sezione("cerca")
+
+    def _esc(self):
+        p = self._pagina_attuale()
+        if hasattr(p, "esc") and p.esc():
+            return
+        self.indietro()
+
     def apri_nota(self, n):
         if n.protetta and not chiedi_pin(self, self.sicurezza):
             return
         self._apri(EditorNota(self, n))
 
-    def nuova_nota(self, lista, cartella=None, promemoria=0):
+    def nuova_nota(self, lista, cartella=None, promemoria=0, conto=False):
         if isinstance(self._pagina_attuale(), PaginaCartella) and cartella is None and promemoria == 0:
             cartella = self._pagina_attuale().cid
-        n = Nota(lista=lista, cartella=cartella, colore=int(self.impostazioni.value("colore_nuove", 2)),
-                 promemoria=promemoria, righe=[RigaLista("")] if lista else None)
+        n = Nota(lista=lista and not conto, cartella=cartella, colore=int(self.impostazioni.value("colore_nuove", 2)),
+                 promemoria=promemoria, righe=[RigaLista("")] if lista and not conto else None, conto=conto)
+        if conto:
+            from tknote.conto import Conto
+            n.testo = Conto().testo
         self._apri(EditorNota(self, n))
 
     def apri_cartella(self, c):
@@ -708,6 +724,8 @@ class MainWindow(QMainWindow):
         p = self._pagina_attuale()
         if isinstance(p, EditorNota):
             p.salva()
+        elif getattr(p, "salva_alla_chiusura", False):
+            p.lascia()
         try:
             self.impostazioni.setValue("promemoria_da", datetime.now().timestamp())
         except Exception:  # noqa: BLE001

@@ -54,7 +54,7 @@ $ps = "$sp\PySide6"
 $dps = "$dsp\PySide6"
 New-Item -ItemType Directory -Force $dps | Out-Null
 $files = @('pyside6.abi3.dll', 'QtCore.pyd', 'QtGui.pyd', 'QtWidgets.pyd', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll',
-           'Qt6Svg.dll')
+           'Qt6Svg.dll', 'QtPrintSupport.pyd', 'Qt6PrintSupport.dll')
 Get-ChildItem $ps -File | Where-Object {
     $_.Extension -eq '.py' -or $files -contains $_.Name -or $_.Name -match '^(msvcp140|vcruntime140|concrt140)'
 } | ForEach-Object { Copy-Item $_.FullName $dps }
@@ -89,7 +89,7 @@ Get-ChildItem "$stage\tknote" -Recurse -Directory -Filter '__pycache__' | Remove
 if (Get-ChildItem "$stage\tknote" -Recurse -File -Filter '*.py') { throw 'Nel pacchetto sono rimasti dei sorgenti .py' }
 
 # verifica 1: test del motore con il Python del pacchetto (due dispositivi e una nuvola finta, senza rete)
-Robo 'tests' "$stage\tests" @('/XD', '__pycache__', '/XF', '*.png', '*.txt', '*.csv', 'test_gui.py')
+Robo 'tests' "$stage\tests" @('/XD', '__pycache__', '/XF', '*.png', '*.txt', '*.csv', 'test_gui.py', 'test_nuove.py')
 $env:PYTHONIOENCODING = 'utf-8'
 $env:QT_QPA_FONTDIR = "$env:WINDIR\Fonts"  # PySide6 ridotto: senza, Qt scrive un avviso su stderr e PS5 lo prende per errore
 $ErrorActionPreference = 'Continue'  # gli avvisi di Qt su stderr non sono errori

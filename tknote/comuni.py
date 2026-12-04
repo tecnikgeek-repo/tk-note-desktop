@@ -367,6 +367,15 @@ class CardNota(Cliccabile):
         n = self.n
         if n.protetta:
             return "Contenuto protetto dal PIN"
+        if n.conto:
+            from tknote.conto import Conto, euro
+            c = Conto.da_testo(n.testo)
+            fattura = f"Fattura n. {c.fattura}\n" if c.fattura else ""
+            if c.saldato:
+                return fattura + "Saldato"
+            if c.resta < 0:
+                return fattura + f"Pagato in più {euro(-c.resta)}"
+            return fattura + f"Resta da avere {euro(c.resta)}"
         massimo = 6 if griglia else 3
         if n.lista:
             righe = [r for r in n.righe if r.testo.strip()]
@@ -525,7 +534,14 @@ def azioni_nota(ctx, parent, n, pos=None):
             return
         cestina_con_annulla(ctx, n, "Nota spostata nel cestino")
 
-    _menu(parent, [
+    def riepilogo():
+        if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
+            return
+        from tknote.conto import Conto
+        from tknote.conto_ui import manda_riepilogo
+        manda_riepilogo(ctx, Conto.da_testo(n.testo), n.titolo)
+
+    _menu(parent, ([("posta", "Manda il riepilogo al cliente", riepilogo)] if n.conto else []) + [
         ("spunta", "Segna da fare" if n.fatta else "Segna come fatta", fatta),
         ("sposta", "Sposta in una cartella", sposta),
         ("lucchetto-aperto" if n.protetta else "lucchetto",
