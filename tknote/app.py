@@ -424,12 +424,6 @@ class MainWindow(QMainWindow):
             self.b_nav[k] = bt
             v.addWidget(bt)
         v.addStretch(1)
-        try:
-            caffe = pro.pulsante_caffe()
-            if caffe is not None:
-                v.addWidget(caffe)
-        except Exception:  # noqa: BLE001
-            pass
         return b
 
     # ── navigazione (le pagine chiamano questi) ──
