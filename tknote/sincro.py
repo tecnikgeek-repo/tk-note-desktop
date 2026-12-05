@@ -397,9 +397,11 @@ class Sincronizzatore:
                 self.nuvola.elimina(f)
 
     def svuota(self):
-        """Elimina tutto quello che tk-note tiene online."""
+        """Elimina tutto quello che tk-note tiene online: solo i suoi file. Lo spazio è comune con tk-clienti
+        (stesso progetto Google), quindi i file degli altri non si toccano."""
         for f in self.nuvola.elenco():
-            self.nuvola.elimina(f)
+            if f.nome.startswith(("dati-", "doc-")):
+                self.nuvola.elimina(f)
 
     def _unisci(self, m, online):
         a = self.a
