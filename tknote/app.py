@@ -807,7 +807,7 @@ class MainWindow(QMainWindow):
                                                "documenti. Le stesse dell'app per telefono.",
             render_icon(136), ACCENTO,
             dati=[("I tuoi dati", data_dir(), "Note e documenti restano su questo computer e, se colleghi Google "
-                                              "Drive, nello spazio riservato a tk-note del tuo Drive.")],
+                                              "Drive, nella cartella che scegli del tuo Drive.")],
             url_sorgente=URL_SORGENTE, cartella_licenze=cartella_licenze(),
             su_aggiornamenti=lambda: self.check_updates(True),
             su_icona_desktop=self._icona_desktop if IS_WIN else None,
