@@ -303,6 +303,47 @@ class Drive:
     def elimina(self, f):
         self._manda("DELETE", f"{_API}/{f.id}")
 
+    # ── coppia con tk-clienti: presenze e messaggi (tk_coppia_nuvola.py) ──
+    def elenco_coppia(self):
+        out, pagina = [], None
+        while True:
+            q = {"spaces": "appDataFolder", "pageSize": "1000",
+                 "q": "name contains 'presenza-' or name contains 'coppia-'",
+                 "fields": "nextPageToken,files(id,name,modifiedTime)"}
+            if pagina:
+                q["pageToken"] = pagina
+            _, corpo = self._manda("GET", _API + "?" + urllib.parse.urlencode(q))
+            j = json.loads(corpo)
+            out += [f for f in j.get("files", []) if f["name"].startswith(("presenza-", "coppia-"))]
+            pagina = j.get("nextPageToken")
+            if not pagina:
+                return out
+
+    def leggi_coppia(self, f):
+        return self._manda("GET", f"{_API}/{f['id']}?alt=media")[1]
+
+    def carica_coppia(self, nome, dati, esistente=None):
+        import tempfile
+        fd, t = tempfile.mkstemp(prefix="tkn-invio-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(dati)
+            self.carica(nome, t, FileNuvola(esistente["id"], nome, None) if esistente else None)
+        finally:
+            try:
+                os.remove(t)
+            except OSError:
+                pass
+
+    def elimina_coppia(self, f):
+        try:
+            self._manda("DELETE", f"{_API}/{f['id']}")
+            return True
+        except ErroreRete as e:
+            if str(e).endswith("404"):
+                return False
+            raise
+
 
 def _data_drive(t):
     t = t.replace("Z", "+00:00")
@@ -438,7 +479,7 @@ class Sincronizzatore:
             x = Cartella.da_mappa({**r, "id": 0, "padre": None})
             if c is not None:
                 for campo in ("nome", "colore", "cliente", "telefono", "email", "indirizzo", "creata", "cestinata",
-                              "agg"):
+                              "rif_clienti", "agg"):
                     setattr(c, campo, getattr(x, campo))
             else:
                 a.scrivi_riga(x)

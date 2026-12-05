@@ -1,0 +1,283 @@
+"""tk-clienti e tk-note in coppia attraverso lo spazio Google comune (stesso progetto, stesso appDataFolder).
+
+FILE IDENTICO nei due programmi (tkclienti/ e tknote/); coppia_nuvola.dart delle app fa le stesse cose con gli
+stessi file, così telefoni e computer si parlano.
+
+- presenza-<app>-<dispositivo>.json: chi c'è e dove (app, versione, piattaforma, nome del dispositivo, quando).
+- coppia-<app destinataria>-<id>.json, col PDF accanto (.pdf): un messaggio da eseguire una volta sola.
+
+Ogni programma cancella solo i file suoi: la sua presenza e i messaggi indirizzati a lui. Un messaggio lo prende chi
+riesce a cancellarne il file: se lo stanno leggendo due dispositivi insieme, uno solo lo esegue.
+
+La casella (Drive) offre: elenco_coppia() → [{"id","name","modifiedTime"}] dei file «presenza-»/«coppia-»,
+leggi_coppia(f) → bytes, carica_coppia(nome, dati, esistente=None), elimina_coppia(f) → False se non c'era più.
+La memoria offre value(chiave, predefinito) e setValue(chiave, valore) (QSettings)."""
+import datetime
+import json
+import os
+import re
+import secrets
+import sys
+import time
+
+GIORNI_PRESENZA = 60
+GIORNI_MESSAGGI = 30
+_GIORNO = 24 * 3600 * 1000
+_RINNOVA_PRESENZA = 20 * 3600 * 1000
+
+
+def piattaforma():
+    return "windows" if sys.platform == "win32" else "mac" if sys.platform == "darwin" else "linux"
+
+
+def nome_computer():
+    """«PC UFFICIO», «Mac MacBook-di-Mario»: come gli altri dispositivi vedono questo computer."""
+    import platform
+    import socket
+    n = (platform.node() or socket.gethostname() or "").split(".")[0].strip()
+    tipo = {"windows": "PC", "mac": "Mac", "linux": "Linux"}[piattaforma()]
+    return f"{tipo} {n}".strip()
+
+
+def altra_app(app):
+    return "tk-note" if app == "tk-clienti" else "tk-clienti"
+
+
+def nuovo_id():
+    return secrets.token_hex(16)
+
+
+def adesso():
+    return int(time.time() * 1000)
+
+
+def ms(t):
+    """«2026-12-05T10:00:00.000Z» di Drive → millisecondi."""
+    if isinstance(t, (int, float)):
+        return int(t)
+    t = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1).ljust(6, "0"), str(t).replace("Z", "+00:00"))
+    try:
+        return int(datetime.datetime.fromisoformat(t).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def presenza_da(m):
+    if not isinstance(m, dict) or not isinstance(m.get("app"), str) or not isinstance(m.get("dispositivo"), str):
+        return None
+    q = m.get("quando")
+    return {"app": m["app"], "formato": 1, "dispositivo": m["dispositivo"], "nome": str(m.get("nome") or ""),
+            "piattaforma": str(m.get("piattaforma") or ""), "versione": str(m.get("versione") or ""),
+            "quando": int(q) if isinstance(q, (int, float)) and not isinstance(q, bool) else 0}
+
+
+def quando_fa(t, ora=None):
+    """«oggi», «ieri», «3 giorni fa»."""
+    ora = adesso() if ora is None else ora
+    oggi = datetime.datetime.fromtimestamp(ora / 1000).date()
+    allora = datetime.datetime.fromtimestamp(t / 1000).date()
+    g = (oggi - allora).days
+    return "oggi" if g <= 0 else "ieri" if g == 1 else f"{g} giorni fa"
+
+
+def descrivi_presenze(p, ora=None):
+    """«PC ufficio (oggi), iPhone (3 giorni fa)»."""
+    return ", ".join(f"{x['nome'] or x['piattaforma']} ({quando_fa(x['quando'], ora)})" for x in p)
+
+
+def _leggi(memoria, chiave):
+    v = memoria.value(chiave, "")
+    return v if isinstance(v, str) else ""
+
+
+def _mappa(t):
+    try:
+        j = json.loads(t)
+        return j if isinstance(j, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _elenco(t):
+    try:
+        j = json.loads(t)
+        return [str(x) for x in j] if isinstance(j, list) else []
+    except ValueError:
+        return []
+
+
+def presenze(memoria, ora=None):
+    """Le presenze dell'altra app negli ultimi 60 giorni, dalla più recente (senza chiedere a Internet)."""
+    ora = adesso() if ora is None else ora
+    out = []
+    for v in _mappa(_leggi(memoria, "coppia_altre")).values():
+        p = presenza_da(v.get("p")) if isinstance(v, dict) else None
+        if p and ora - p["quando"] <= GIORNI_PRESENZA * _GIORNO:
+            out.append(p)
+    return sorted(out, key=lambda x: -x["quando"])
+
+
+def ricorda(memoria, chiave, testo, ora=None):
+    """Ultimo messaggio mandato o ricevuto, per il riquadro «In coppia»."""
+    memoria.setValue(chiave, f"{testo.replace(chr(10), ' ')}\n{adesso() if ora is None else ora}")
+
+
+def ricordo(memoria, chiave):
+    v = _leggi(memoria, chiave).split("\n")
+    if len(v) != 2 or not v[0]:
+        return None
+    try:
+        return v[0], int(v[1])
+    except ValueError:
+        return v[0], 0
+
+
+class CoppiaNuvola:
+    def __init__(self, casella, memoria, app, dispositivo, nome, piattaforma, versione, temp, ora=None):
+        self.casella, self.memoria = casella, memoria
+        self.app, self.dispositivo, self.nome = app, dispositivo, nome
+        self.piattaforma, self.versione, self.temp = piattaforma, versione, temp
+        self.ora = ora or adesso
+
+    @property
+    def altra(self):
+        return altra_app(self.app)
+
+    @property
+    def _mia_presenza(self):
+        return f"presenza-{self.app}-{self.dispositivo}.json"
+
+    def giro(self, esegui):
+        """A ogni sincronizzazione: la mia presenza, quelle dell'altra app e i messaggi arrivati. esegui(m) riceve il
+        messaggio (col «percorso» del PDF scaricato, se c'è) e gestisce da sé i suoi errori. Quanti eseguiti."""
+        files = self.casella.elenco_coppia()
+        ora = self.ora()
+
+        def t(f):
+            return ms(f["modifiedTime"])
+
+        # 1. dove c'è l'altra app (un file si rilegge solo se è cambiato)
+        vecchie = _mappa(_leggi(self.memoria, "coppia_altre"))
+        nuove = {}
+        for f in files:
+            n = f["name"]
+            if not (n.startswith(f"presenza-{self.altra}-") and n.endswith(".json")):
+                continue
+            gia = vecchie.get(n)
+            if isinstance(gia, dict) and gia.get("t") == t(f):
+                nuove[n] = gia
+                continue
+            if ora - t(f) > GIORNI_PRESENZA * _GIORNO:
+                continue
+            try:
+                p = presenza_da(json.loads(self.casella.leggi_coppia(f).decode("utf-8")))
+            except Exception:  # noqa: BLE001
+                continue
+            if p and p["app"] == self.altra:
+                nuove[n] = {"t": t(f), "p": p}
+        self.memoria.setValue("coppia_altre", json.dumps(nuove, ensure_ascii=False))
+
+        # 2. la mia presenza: si riscrive se è cambiata, se manca o una volta al giorno
+        mia = next((f for f in files if f["name"] == self._mia_presenza), None)
+        firma = json.dumps([self.nome, self.piattaforma, self.versione], ensure_ascii=False, separators=(",", ":"))
+        scritta = _leggi(self.memoria, "coppia_presenza").split("\n")
+        try:
+            quando = int(scritta[1]) if len(scritta) == 2 else 0
+        except ValueError:
+            quando = 0
+        if mia is None or scritta[0] != firma or ora - quando > _RINNOVA_PRESENZA:
+            p = {"app": self.app, "formato": 1, "dispositivo": self.dispositivo, "nome": self.nome,
+                 "piattaforma": self.piattaforma, "versione": self.versione, "quando": ora}
+            self.casella.carica_coppia(self._mia_presenza, json.dumps(p, ensure_ascii=False).encode("utf-8"), mia)
+            self.memoria.setValue("coppia_presenza", f"{firma}\n{ora}")
+        # dispositivi del mio programma spariti da più di 60 giorni
+        for f in files:
+            if f["name"].startswith(f"presenza-{self.app}-") and f["name"] != self._mia_presenza \
+                    and ora - t(f) > GIORNI_PRESENZA * _GIORNO:
+                self.casella.elimina_coppia(f)
+
+        # 3. i messaggi per me, dal più vecchio
+        prefisso = f"coppia-{self.app}-"
+        pdf = {f["name"]: f for f in files if f["name"].startswith(prefisso) and f["name"].endswith(".pdf")}
+        fatti = _elenco(_leggi(self.memoria, "coppia_fatti"))
+        messaggi = sorted((f for f in files if f["name"].startswith(prefisso) and f["name"].endswith(".json")), key=t)
+        eseguiti = 0
+        for f in messaggi:
+            mid = f["name"][len(prefisso):-5]
+            allegato = pdf.pop(f"{prefisso}{mid}.pdf", None)
+            if ora - t(f) > GIORNI_MESSAGGI * _GIORNO or mid in fatti:
+                self.casella.elimina_coppia(f)
+                if allegato:
+                    self.casella.elimina_coppia(allegato)
+                continue
+            try:
+                j = json.loads(self.casella.leggi_coppia(f).decode("utf-8"))
+                m = {str(k): "" if v is None else str(v) for k, v in j.items()}
+            except Exception:  # noqa: BLE001
+                self.casella.elimina_coppia(f)  # illeggibile: non si potrà mai eseguire
+                if allegato:
+                    self.casella.elimina_coppia(allegato)
+                continue
+            if m.get("formato") != "1":
+                continue  # di una versione più nuova: lo prenderà un dispositivo aggiornato
+            scaricato = None
+            if allegato:
+                os.makedirs(self.temp, exist_ok=True)
+                scaricato = os.path.join(self.temp, f"coppia-{mid}.pdf")
+                with open(scaricato, "wb") as fh:
+                    fh.write(self.casella.leggi_coppia(allegato))
+            # lo prende chi riesce a cancellarlo
+            if not self.casella.elimina_coppia(f):
+                if scaricato and os.path.exists(scaricato):
+                    os.remove(scaricato)
+                continue
+            fatti.append(mid)
+            self.memoria.setValue("coppia_fatti", json.dumps(fatti[-300:]))
+            try:
+                if scaricato:
+                    m["percorso"] = scaricato
+                esegui(m)
+                eseguiti += 1
+            except Exception:  # noqa: BLE001 - chi esegue avvisa da sé
+                pass
+            finally:
+                if allegato:
+                    self.casella.elimina_coppia(allegato)
+                if scaricato and os.path.exists(scaricato):
+                    try:
+                        os.remove(scaricato)
+                    except OSError:
+                        pass
+        # PDF rimasti senza messaggio da più di un giorno
+        for f in pdf.values():
+            if ora - t(f) > _GIORNO:
+                self.casella.elimina_coppia(f)
+        return eseguiti
+
+    def manda(self, dati, pdf=None):
+        """Manda un messaggio all'altro programma su un altro dispositivo; pdf (percorso) viaggia accanto. L'id."""
+        mid = nuovo_id()
+        m = {str(k): str(v) for k, v in dati.items() if k != "percorso"}
+        m.update({"formato": "1", "id": mid, "da": self.app, "a": self.altra, "creato": str(self.ora()),
+                  "dispositivo": self.nome})
+        if pdf:
+            m["pdf"] = "1"
+            with open(pdf, "rb") as fh:
+                # prima il PDF, poi il messaggio che ne parla
+                self.casella.carica_coppia(f"coppia-{self.altra}-{mid}.pdf", fh.read())
+        self.casella.carica_coppia(f"coppia-{self.altra}-{mid}.json", json.dumps(m, ensure_ascii=False).encode("utf-8"))
+        return mid
+
+    def togli_presenza(self):
+        """Scollegando Google: la mia presenza sparisce, così l'altro programma non mi manda più niente qui."""
+        for f in self.casella.elenco_coppia():
+            if f["name"] == self._mia_presenza:
+                self.casella.elimina_coppia(f)
+        self.memoria.setValue("coppia_presenza", "")
+
+    def svuota(self):
+        """«Scollega e cancella»: tutti i file della coppia che sono di questo programma."""
+        for f in self.casella.elenco_coppia():
+            if f["name"].startswith(f"presenza-{self.app}-") or f["name"].startswith(f"coppia-{self.app}-"):
+                self.casella.elimina_coppia(f)
+        self.memoria.setValue("coppia_presenza", "")

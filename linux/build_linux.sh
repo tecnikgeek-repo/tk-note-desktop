@@ -35,6 +35,9 @@ if [ "${SKIP_CORE_TEST:-0}" != "1" ]; then
     QT_QPA_PLATFORM=offscreen python tests/test_gui.py > "dist/test-ui-linux-$ARCH.txt" 2>&1 || {
         tail -n 60 "dist/test-ui-linux-$ARCH.txt"; echo "TEST DELL'INTERFACCIA FALLITI"; exit 1; }
     tail -n 2 "dist/test-ui-linux-$ARCH.txt"
+    python tests/test_coppia_nuvola.py > "dist/test-coppia-linux-$ARCH.txt" 2>&1 || {
+        tail -n 60 "dist/test-coppia-linux-$ARCH.txt"; echo "TEST DELLA COPPIA FALLITI"; exit 1; }
+    tail -n 2 "dist/test-coppia-linux-$ARCH.txt"
 fi
 
 echo "== libxcb-cursor (serve a Qt sotto X11; su Wayland no): presa dal pacchetto Ubuntu, non installata"

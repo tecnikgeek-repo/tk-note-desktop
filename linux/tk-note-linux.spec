@@ -25,7 +25,7 @@ a = Analysis(
     binaries=extra_bin,
     # licenze in _internal/licenze; l'icona serve alla voce del menu delle applicazioni (tk_linux.installa_menu)
     datas=[(LICENZE, "licenze"), (os.path.join(ROOT, "assets", "tk-note-512.png"), "assets")],
-    hiddenimports=["certifi", "pymupdf", "tknote.tk_licenza", "tknote.tk_licenza_qt", "tknote.tk_coppia", "tknote.tk_aggiornamento",
+    hiddenimports=["certifi", "pymupdf", "tknote.tk_licenza", "tknote.tk_licenza_qt", "tknote.tk_coppia", "tknote.tk_coppia_nuvola", "tknote.tk_aggiornamento",
                    "tknote.sincro", "tknote._oauth", "tknote.demo", "tknote.tk_linux", "secretstorage", "jeepney",
                    "jeepney.io.blocking"],
     excludes=["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtMultimedia",

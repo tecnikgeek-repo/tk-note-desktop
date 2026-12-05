@@ -145,6 +145,37 @@ def main():
         ok(dati.prossima(datetime(2026, 1, 31, 9, 0), dati.MESE, da) == datetime(2026, 2, 28, 9, 0),
            "mese corto: ultimo giorno")
         ok(dati.prossima(datetime(2026, 1, 1, 9, 0), dati.MAI, da) is None, "una volta sola, già passata")
+
+        # 9. coppia con tk-clienti: legame cartella ↔ cliente, arrivi da un altro dispositivo
+        from tknote import coppia
+        a, _ = dispositivo(base, "coppia")
+        x = coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(
+            json.dumps({"uid": "cli1", "nome": "Gino Verdi", "telefono": "333 999"})))
+        ok(x.rif_clienti == "cli1", "legame ricordato")
+        ok(json.loads(coppia.cliente_coppia(x))["rif"] == "cli1", "il legame viaggia")
+        y = coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(json.dumps({"uid": "cli1", "nome": "Altro"})))
+        ok(y.id == x.id and y.nome == "Gino Verdi", "ritrovata dal legame, il nome scritto qui resta")
+        ok(Cartella.da_mappa({**x.mappa, "id": 0}).rif_clienti == "cli1", "il legame si sincronizza")
+        mem = {}
+
+        class M:
+            value = staticmethod(lambda k, d=None: mem.get(k, d))
+            setValue = staticmethod(lambda k, v: mem.__setitem__(k, v))  # noqa: N815
+        f2 = os.path.join(base, "coppia-x.pdf")
+        open(f2, "wb").write(b"%PDF-1.4 x")
+        cl = json.dumps({"uid": "cli1", "nome": "Gino Verdi"})
+        coppia.arrivo_da_nuvola(a, M, {"cosa": "documento", "cliente": cl, "nome": "P-1.pdf", "percorso": f2,
+                                       "dispositivo": "iPhone"})
+        ok([d.nome for d in a.documenti_in(x.id)] == ["P-1.pdf"], "PDF arrivato nella cartella legata")
+        ok(json.loads(mem["coppia_arrivo"])["testo"] == "Da tk-clienti (iPhone): Preventivo messo in «Gino Verdi»",
+           "il riquadro lo dice")
+        for _ in range(2):
+            coppia.arrivo_da_nuvola(a, M, {"cosa": "conto", "cliente": cl, "titolo": "Preventivo 2026-001",
+                                           "importo": "1000"})
+        ok(len([n for n in a.note_in(x.id) if n.conto]) == 1, "un conto per preventivo")
+        coppia.arrivo_da_nuvola(a, M, {"cosa": "documento", "cliente": cl, "nome": "X.pdf"})
+        ok("non è arrivato" in mem["coppia_ricevuto"], "PDF che non arriva: lo dice")
+        ok(coppia.numero_whatsapp("333 1234567") == "393331234567", "numero per WhatsApp")
     finally:
         for a in ("pc", "tel"):
             pass

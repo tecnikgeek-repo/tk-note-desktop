@@ -128,15 +128,18 @@ class Settings:
     def value(self, key, default=None):
         return self.data.get(key, default)
 
+    _lucchetto = __import__("threading").Lock()  # la sincronizzazione scrive anche dal suo thread
+
     def setValue(self, key, value):
-        self.data[key] = value
-        tmp = self.path + ".nuovo"
-        try:
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(self.data, fh, ensure_ascii=False, indent=1)
-            os.replace(tmp, self.path)
-        except OSError:
-            pass
+        with self._lucchetto:
+            self.data[key] = value
+            tmp = self.path + ".nuovo"
+            try:
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(self.data, fh, ensure_ascii=False, indent=1)
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
 
 
 def create_desktop_shortcut():

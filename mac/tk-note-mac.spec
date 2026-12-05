@@ -16,7 +16,7 @@ a = Analysis(
     [os.path.join(ROOT, "run.py")],
     pathex=[ROOT],
     datas=[(LICENZE, "licenze")],  # finisce in Contents/Resources/licenze
-    hiddenimports=["certifi", "pymupdf", "tknote.tk_licenza", "tknote.tk_licenza_qt", "tknote.tk_coppia", "tknote.tk_aggiornamento",
+    hiddenimports=["certifi", "pymupdf", "tknote.tk_licenza", "tknote.tk_licenza_qt", "tknote.tk_coppia", "tknote.tk_coppia_nuvola", "tknote.tk_aggiornamento",
                    "tknote.sincro", "tknote._oauth", "tknote.demo"],
     excludes=["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtMultimedia",
               "PySide6.QtPdf", "PySide6.QtNetwork"],

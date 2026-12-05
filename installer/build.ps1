@@ -96,6 +96,9 @@ $ErrorActionPreference = 'Continue'  # gli avvisi di Qt su stderr non sono error
 $out = & "$py\python.exe" "$stage\tests\test_core.py" 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) { throw "Test del motore falliti:`n$out" }
 Write-Host "   test del motore OK"
+$out = & "$py\python.exe" "$stage\tests\test_coppia_nuvola.py" 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { throw "Test della coppia attraverso Google falliti:`n$out" }
+Write-Host "   test della coppia con tk-clienti attraverso Google OK"
 $ErrorActionPreference = 'Stop'
 Remove-Item "$stage\tests" -Recurse -Force
 Remove-Item "$py\python.exe"

@@ -257,6 +257,11 @@ class Toast(QFrame):
         self.hide()
 
     def mostra(self, testo, annulla=None):
+        """annulla = una funzione (pulsante «Annulla») oppure (testo del pulsante, funzione)."""
+        etichetta = "Annulla"
+        if isinstance(annulla, tuple):
+            etichetta, annulla = annulla
+        self.annulla.setText(etichetta)
         self.testo.setText(testo)
         self._f = annulla
         self.annulla.setVisible(annulla is not None)
@@ -331,6 +336,7 @@ class MainWindow(QMainWindow):
         archivio.ascolta(self._attesa_vista.start)
         archivio.on_modifica = self.regista.fra_poco
         self.regista.cambiato.connect(self._stato_sync)
+        self.regista.cambiato.connect(self._arrivo_coppia)
 
         for tasto, f in (("Ctrl+N", lambda: self.nuova_nota(False)), ("Ctrl+Shift+N", lambda: self.nuova_nota(True)),
                          ("Ctrl+F", self._ctrl_f), ("Esc", self._esc),
@@ -560,6 +566,16 @@ class MainWindow(QMainWindow):
         self.l_stato.setText(testo)
         self.b_sync.setVisible(r.attiva)
 
+    def _arrivo_coppia(self):
+        """Arrivato qualcosa da tk-clienti su un altro dispositivo: avviso con «Apri» e riquadro nelle note."""
+        v = self.impostazioni.value("coppia_nuovo", False)
+        if v is True or str(v).lower() == "true":
+            self.impostazioni.setValue("coppia_nuovo", False)
+            a = coppia.arrivo(self.impostazioni)
+            if a:
+                self.avvisa(a["testo"], ("Apri", lambda: coppia.apri_arrivo(self)))
+            self.aggiorna_tutto()
+
     def _sincronizza_ora(self):
         if not self.regista.attiva:
             self.sezione("impostazioni")
@@ -573,7 +589,10 @@ class MainWindow(QMainWindow):
         drive = Drive(self.accesso)
         s = Sincronizzatore(self.archivio, drive, self._dispositivo, temp)
         s.esegui()
-        info = {"ultima_sync": dati.adesso(), "altri": s.altri,
+        info = {}
+        if coppia.giro_nuvola(self, drive):  # presenza e messaggi da tk-clienti
+            info["coppia_nuovo"] = True
+        info |= {"ultima_sync": dati.adesso(), "altri": s.altri,
                 "ultimo_altri": int(s.ultimo_altri.timestamp() * 1000) if s.ultimo_altri else 0}
         if not self.impostazioni.value("drive_account", ""):
             try:
@@ -658,6 +677,8 @@ class MainWindow(QMainWindow):
                 temp = os.path.join(data_dir(), "tmp")
                 os.makedirs(temp, exist_ok=True)
                 Sincronizzatore(self.archivio, Drive(self.accesso), self._dispositivo, temp).svuota()
+            c = coppia.coppia_nuvola(self)
+            c.svuota() if s == "cancella" else c.togli_presenza()
             self.accesso.scollega()
         w = Worker(lavoro, self)
 

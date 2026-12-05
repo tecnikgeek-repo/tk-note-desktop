@@ -22,6 +22,7 @@ python -m pip install --quiet "pyside6-essentials==6.11.*" certifi "pymupdf==1.2
 echo "== test del motore e dell'interfaccia (due dispositivi e una nuvola finta)"
 QT_QPA_PLATFORM=offscreen python tests/test_core.py
 QT_QPA_PLATFORM=offscreen python tests/test_gui.py
+python tests/test_coppia_nuvola.py
 
 echo "== icona"
 python tools_make_icon.py --iconset

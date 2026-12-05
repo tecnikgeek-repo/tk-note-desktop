@@ -73,6 +73,10 @@ class PaginaNote(Pagina):
 
     def riempi(self):
         a = self.ctx.archivio
+        from tknote.coppia import riquadro_arrivo
+        arrivo = riquadro_arrivo(self.ctx)  # arrivato da tk-clienti su un altro dispositivo
+        if arrivo is not None:
+            self.corpo.addWidget(arrivo)
         tutte = a.note
         self._pastiglie(tutte)
         note = dati.ordina([n for n in tutte if self.filtro is None or n.colore == self.filtro],
@@ -243,8 +247,13 @@ class PaginaCartella(Pagina):
             r.addWidget(t, 1)
             r.addWidget(mini("copia", "Copia", lambda _=False, x=testo: (copia_testo(x), self.ctx.avvisa("Copiato")),
                              stile="trasp"))
-            r.addWidget(mini("esterno", {"telefono": "Chiama", "posta": "Scrivi", "mappa": "Apri la mappa"}[icona],
-                             lambda _=False, u=url: apri_url(u), stile="trasp"))
+            if icona == "telefono":
+                from tknote.coppia import contatta
+                r.addWidget(mini("esterno", "Chiama, WhatsApp o SMS", lambda _=False: contatta(self.ctx, c.telefono),
+                                 stile="trasp"))
+            else:
+                r.addWidget(mini("esterno", {"posta": "Scrivi", "mappa": "Apri la mappa"}[icona],
+                                 lambda _=False, u=url: apri_url(u), stile="trasp"))
             v.addLayout(r)
         return f
 
@@ -554,6 +563,16 @@ class PaginaImpostazioni(Pagina):
             if reg.esito.startswith("Ricollega"):
                 self._voce(lay, "esci", "Ricollega Google Drive", None, self._collega)
             self._voce(lay, "chiudi", "Scollega Google Drive", None, self._scollega, colore="#64748b")
+        # In coppia con tk-clienti
+        from tknote import coppia
+        lay = self._card("In coppia con tk-clienti")
+        righe, manca = coppia.righe_in_coppia(ctx)
+        self._voce(lay, "cartella", "Il preventivo finisce nella cartella del cliente",
+                   "\n".join(f"{t}: {x}" for t, x in righe))
+        if manca:
+            from tknote.comuni import apri_url
+            self._voce(lay, "esterno", "Scarica tk-clienti", "Il programma dei preventivi: listino, clienti e PDF",
+                       lambda: apri_url(coppia.PAGINA_SOFTWARE))
         # Le tue note
         lay = self._card("Le tue note")
         vista = QComboBox()

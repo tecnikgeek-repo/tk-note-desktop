@@ -1,28 +1,66 @@
-"""tk-note e tk-clienti in coppia sul computer (come sul telefono Android): da tk-clienti arrivano il PDF del
-preventivo, il conto da incassare e i dati del cliente; dalla cartella del cliente si chiede un preventivo a
-tk-clienti. Se tk-clienti non c'è si consiglia di scaricarla. Il trasporto è in tk_coppia.py (uguale nei due)."""
+"""tk-note e tk-clienti in coppia: da tk-clienti arrivano il PDF del preventivo, il conto da incassare e i dati del
+cliente; dalla cartella del cliente si chiede un preventivo a tk-clienti. Strada: tk-clienti su questo computer →
+cartella comune (tk_coppia.py, uguale nei due programmi) e si apre subito; su un altro dispositivo con lo stesso
+account Google → messaggio nello spazio Google (tk_coppia_nuvola.py, uguale nei due programmi e nelle app);
+altrimenti si consiglia di scaricarla."""
 import json
 import os
 import re
 
 from tknote import APP_NAME, VERSION
-from tknote import tk_coppia
+from tknote import tk_coppia, tk_coppia_nuvola as nuvola
 
 TK_CLIENTI = "tk-clienti"
 PAGINA_SOFTWARE = "https://pietrodefilippis.it/software/"
 
 
+def numero_whatsapp(tel):
+    """Solo cifre, col prefisso: «333 1234567» → «393331234567», «+41 79…» resta svizzero."""
+    t = (tel or "").strip()
+    d = re.sub(r"\D", "", t)
+    if not d:
+        return ""
+    if t.startswith("+"):
+        return d
+    if d.startswith("00"):
+        return d[2:]
+    if d.startswith("39") and len(d) >= 11:
+        return d
+    if d.startswith("3") or d.startswith("0"):
+        return "39" + d
+    return d
+
+
+def contatta(ctx, telefono):
+    """Il numero di un cliente: si sceglie se chiamare, scrivere su WhatsApp o mandare un SMS (come sul telefono)."""
+    from tknote.comuni import apri_url
+    from tknote.grafica import scegli
+    v = scegli(ctx.finestra, telefono, [("tel", "telefono", "Chiama"), ("wa", "nota", "Scrivi su WhatsApp"),
+                                         ("sms", "posta", "Manda un SMS")])
+    n = "".join(ch for ch in telefono if ch.isdigit() or ch == "+")
+    if v == "tel":
+        apri_url("tel:" + n)
+    elif v == "sms":
+        apri_url("sms:" + n)
+    elif v == "wa":
+        apri_url(f"https://api.whatsapp.com/send?phone={numero_whatsapp(telefono)}")
+
+
+_CAMPI = ("uid", "rif", "nome", "telefono", "email", "indirizzo")
+
+
 def leggi_cliente_coppia(t):
     try:
         m = json.loads(t or "")
-        return {k: str(m.get(k) or "").strip() for k in ("nome", "telefono", "email", "indirizzo")}
+        return {k: str(m.get(k) or "").strip() for k in _CAMPI}
     except (ValueError, AttributeError):
-        return {"nome": "", "telefono": "", "email": "", "indirizzo": ""}
+        return {k: "" for k in _CAMPI}
 
 
 def cliente_coppia(c):
-    return json.dumps({"nome": c.nome.strip(), "telefono": c.telefono, "email": c.email, "indirizzo": c.indirizzo},
-                      ensure_ascii=False)
+    """uid = la cartella qui, rif = il cliente in tk-clienti (se si conosce già)."""
+    return json.dumps({"uid": c.uid, "rif": c.rif_clienti, "nome": c.nome.strip(), "telefono": c.telefono,
+                       "email": c.email, "indirizzo": c.indirizzo}, ensure_ascii=False)
 
 
 def _normale(s):
@@ -36,21 +74,29 @@ def _cifre(s):
 
 
 def cartella_del_cliente(archivio, x):
-    """La cartella con lo stesso nome (prima quelle dei clienti) o lo stesso telefono, altrimenti una nuova.
-    I contatti che mancano si completano con quelli arrivati, quelli scritti qui non si toccano."""
+    """La cartella del cliente: prima il legame (uid), poi lo stesso nome (prima quelle dei clienti), poi lo stesso
+    telefono, altrimenti una nuova. Il legame col cliente si ricorda. I contatti che mancano si completano con quelli
+    arrivati, quelli scritti qui non si toccano."""
     from tknote.dati import Cartella
+    x = {k: x.get(k, "") for k in _CAMPI}
     nome, tel = _normale(x["nome"]), _cifre(x["telefono"])
     vive = [c for c in archivio.tutte_cartelle if c.cestinata == 0 and not archivio.cartella_nascosta(c.id)]
     trovata = None
-    if nome:
+    if x["uid"]:
+        trovata = next((c for c in vive if c.rif_clienti == x["uid"]), None)
+    if trovata is None and x["rif"]:
+        trovata = next((c for c in vive if c.uid == x["rif"]), None)
+    if trovata is None and nome:
         trovata = next((c for c in vive if c.cliente and _normale(c.nome) == nome), None) or \
             next((c for c in vive if _normale(c.nome) == nome), None)
     if trovata is None and len(tel) >= 6:
         trovata = next((c for c in vive if c.cliente and _cifre(c.telefono) == tel), None)
     if trovata is None:
         return archivio.salva_cartella(Cartella(nome=x["nome"] or "Cliente", cliente=True, telefono=x["telefono"],
-                                                email=x["email"], indirizzo=x["indirizzo"]))
+                                                email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"]))
     cambiata = False
+    if x["uid"] and trovata.rif_clienti != x["uid"]:
+        trovata.rif_clienti, cambiata = x["uid"], True
     if not trovata.cliente:
         trovata.cliente, cambiata = True, True
     for k in ("telefono", "email", "indirizzo"):
@@ -73,18 +119,64 @@ def consiglia_tk_clienti(ctx):
         apri_url(PAGINA_SOFTWARE)
 
 
+def coppia_nuvola(ctx, drive=None):
+    """La coppia con tk-clienti attraverso lo stesso spazio Google."""
+    from tknote.sincro import Drive
+    from tknote.util import data_dir
+    return nuvola.CoppiaNuvola(drive or Drive(ctx.accesso), ctx.impostazioni, APP_NAME, ctx._dispositivo,
+                               nuvola.nome_computer(), nuvola.piattaforma(), VERSION, os.path.join(data_dir(), "tmp"))
+
+
+def _drive(ctx):
+    v = ctx.impostazioni.value("drive", False)
+    return v is True or str(v).lower() == "true"
+
+
 def fai_preventivo(ctx, c):
-    """«Preventivo con tk-clienti» nella cartella del cliente: apre tk-clienti con i suoi dati."""
+    """«Preventivo con tk-clienti» nella cartella del cliente: tk-clienti qui → si apre coi suoi dati; su un altro
+    dispositivo → messaggio via Google; altrimenti si consiglia di scaricarla."""
     if c is None:
         return
-    if not tk_coppia.installato(TK_CLIENTI):
+    dati = {"cosa": "preventivo", "cliente": cliente_coppia(c)}
+    cosa = f"Preventivo per {c.nome.strip()}"
+    if tk_coppia.installato(TK_CLIENTI):
+        try:
+            ok = tk_coppia.manda(APP_NAME, TK_CLIENTI, dati)
+        except OSError:
+            ok = False
+        if ok:
+            nuvola.ricorda(ctx.impostazioni, "coppia_mandato", cosa)
+        ctx.avvisa("Apro tk-clienti per il preventivo" if ok else "Non sono riuscito ad aprire tk-clienti. Riprova.")
+        return
+    altrove = nuvola.presenze(ctx.impostazioni) if _drive(ctx) else []
+    if not altrove:
         consiglia_tk_clienti(ctx)
         return
-    try:
-        ok = tk_coppia.manda(APP_NAME, TK_CLIENTI, {"cosa": "preventivo", "cliente": cliente_coppia(c)})
-    except OSError:
-        ok = False
-    ctx.avvisa("Apro tk-clienti per il preventivo" if ok else "Non sono riuscito ad aprire tk-clienti. Riprova.")
+    dove = altrove[0]["nome"] or "un altro dispositivo"
+
+    def lavoro():
+        try:
+            coppia_nuvola(ctx).manda(dati)
+            return ""
+        except Exception as e:  # noqa: BLE001
+            from tknote.app import scrivi_log
+            scrivi_log(f"coppia via Google: {e!r}")
+            return "Non sono riuscito a mandarlo a tk-clienti. Controlla la connessione e riprova."
+    from tknote.app import Worker
+    from tknote.grafica import avviso
+    w = Worker(lavoro, ctx)
+
+    def fatto(errore):
+        if errore:
+            avviso(ctx, errore)
+            return
+        nuvola.ricorda(ctx.impostazioni, "coppia_mandato", f"{cosa} → {dove}")
+        ctx.avvisa(f"Mandato a tk-clienti: lo trovi su {dove}")
+    w.done.connect(fatto)
+    w.failed.connect(lambda e: avviso(ctx, "Non sono riuscito a mandarlo a tk-clienti. Riprova."))
+    ctx.avvisa(f"Mando a tk-clienti su {dove}…")
+    ctx._lavori_coppia = getattr(ctx, "_lavori_coppia", []) + [w]
+    w.start()
 
 
 # ───────────────────────── da tk-clienti ─────────────────────────
@@ -93,45 +185,58 @@ def battito(chiuso=False):
     tk_coppia.battito(APP_NAME, VERSION, chiuso=chiuso)
 
 
-def _arrivo(ctx, m):
+def esegui_arrivo(a, m, colore):
+    """Un arrivo da tk-clienti (stesso computer o un altro dispositivo): PDF nella cartella del cliente (lo stesso
+    nome si aggiorna, non si raddoppia), un conto per preventivo, o solo la cartella. (cartella, nota, frase).
+    Lancia Arrivo con una frase se il PDF non è arrivato."""
     from tknote.conto import Conto
     from tknote.dati import Nota
-    a = ctx.archivio
     c = cartella_del_cliente(a, leggi_cliente_coppia(m.get("cliente")))
     cosa = m.get("cosa")
     if cosa == "documento":
         percorso = m.get("percorso") or ""
         if not os.path.isfile(percorso):
-            ctx.avvisa("Il PDF del preventivo non è arrivato: riprova da tk-clienti.")
-            return
+            raise Arrivo("Il PDF del preventivo non è arrivato: rimandalo da tk-clienti.")
         nome = (m.get("nome") or "").strip() or "Preventivo.pdf"
-        # lo stesso preventivo mandato di nuovo: si aggiorna, non si raddoppia
         uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == nome.lower()), None)
         if uguale is not None:
             a.sostituisci_documento(uguale, percorso)
         else:
             a.aggiungi_documento(c.id, nome, percorso)
-        ctx.sezione("cartelle")
-        ctx.apri_cartella(c)
-        ctx.avvisa(f"Preventivo aggiornato in «{c.nome}»" if uguale is not None else f"Preventivo messo in «{c.nome}»")
-    elif cosa == "conto":
+        return c, None, (f"Preventivo aggiornato in «{c.nome}»" if uguale is not None
+                         else f"Preventivo messo in «{c.nome}»")
+    if cosa == "conto":
         titolo = (m.get("titolo") or "").strip()
         try:
             importo = int(m.get("importo") or 0)
         except ValueError:
             importo = 0
-        # un conto per preventivo: se c'è già si apre quello
         n = next((x for x in a.note_in(c.id) if x.conto and x.titolo.strip() == titolo), None) if titolo else None
-        if n is None:
-            n = a.salva_nota(Nota(conto=True, cartella=c.id, titolo=titolo,
-                                  colore=int(ctx.impostazioni.value("colore_nuove", 2)),
-                                  testo=Conto(fattura=(m.get("fattura") or "").strip(), importo=importo).testo))
-        ctx.sezione("cartelle")
-        ctx.apri_cartella(c)
+        if n is not None:
+            return c, n, f"{titolo or 'Conto'}: c'era già in «{c.nome}»"
+        n = a.salva_nota(Nota(conto=True, cartella=c.id, titolo=titolo, colore=colore,
+                              testo=Conto(fattura=(m.get("fattura") or "").strip(), importo=importo).testo))
+        return c, n, f"Conto {'«' + titolo + '» ' if titolo else ''}in «{c.nome}»"
+    return c, None, f"Cartella «{c.nome}»"
+
+
+class Arrivo(Exception):
+    """Un arrivo che non si può eseguire, con la frase da mostrare."""
+
+
+def _arrivo(ctx, m):
+    try:
+        c, n, testo = esegui_arrivo(ctx.archivio, m, int(ctx.impostazioni.value("colore_nuove", 2)))
+    except Arrivo as e:
+        ctx.avvisa(str(e))
+        return
+    nuvola.ricorda(ctx.impostazioni, "coppia_ricevuto", testo)
+    ctx.sezione("cartelle")
+    ctx.apri_cartella(c)
+    if n is not None:
         ctx.apri_nota(n)
-    else:
-        ctx.sezione("cartelle")
-        ctx.apri_cartella(c)
+    elif m.get("cosa") == "documento":
+        ctx.avvisa(testo)
 
 
 def controlla_arrivi(ctx):
@@ -147,3 +252,103 @@ def controlla_arrivi(ctx):
         finally:
             tk_coppia.finito(m)
     return bool(arrivate)
+
+
+# ───────────────────────── da tk-clienti su un altro dispositivo ─────────────────────────
+
+def arrivo_da_nuvola(archivio, memoria, m, colore=2):
+    """Gira nel thread della sincronizzazione: si esegue subito, il riquadro sopra le note (e un avviso) dicono cosa
+    è arrivato e lo aprono. Mai in silenzio, anche se qualcosa non va."""
+    da = f"tk-clienti ({m['dispositivo']})" if m.get("dispositivo") else "tk-clienti"
+    apri = {}
+    try:
+        c, n, testo = esegui_arrivo(archivio, m, colore)
+        testo = f"Da {da}: {testo}"
+        apri = {"cartella": c.uid, "nota": n.uid if n is not None else ""}
+    except Arrivo as e:
+        testo = f"Da {da}: {e}"
+    except Exception as e:  # noqa: BLE001
+        from tknote.app import scrivi_log
+        scrivi_log(f"coppia via Google: {e!r}")
+        testo = f"Da {da} è arrivato qualcosa che non sono riuscito a mettere in tk-note: rimandalo da tk-clienti."
+    nuvola.ricorda(memoria, "coppia_ricevuto", testo)
+    memoria.setValue("coppia_arrivo", json.dumps({**apri, "testo": testo}, ensure_ascii=False))
+
+
+def giro_nuvola(ctx, drive):
+    """Dopo la sincronizzazione dei dati: presenza e messaggi da tk-clienti. Quanti messaggi sono arrivati."""
+    colore = int(ctx.impostazioni.value("colore_nuove", 2))
+    return coppia_nuvola(ctx, drive).giro(lambda m: arrivo_da_nuvola(ctx.archivio, ctx.impostazioni, m, colore))
+
+
+def arrivo(memoria):
+    try:
+        j = json.loads(memoria.value("coppia_arrivo", "") or "")
+        return j if isinstance(j, dict) and j.get("testo") else None
+    except (ValueError, TypeError):
+        return None
+
+
+def chiudi_arrivo(ctx):
+    ctx.impostazioni.setValue("coppia_arrivo", "")
+    ctx.aggiorna_tutto()
+
+
+def apri_arrivo(ctx):
+    a = arrivo(ctx.impostazioni) or {}
+    c = next((x for x in ctx.archivio.tutte_cartelle if x.uid == a.get("cartella") and x.cestinata == 0), None)
+    n = next((x for x in ctx.archivio.tutte_note if x.uid == a.get("nota") and x.cestinata == 0), None) \
+        if a.get("nota") else None
+    chiudi_arrivo(ctx)
+    if c is None:
+        return
+    ctx.sezione("cartelle")
+    ctx.apri_cartella(c)
+    if n is not None:
+        ctx.apri_nota(n)
+
+
+def riquadro_arrivo(ctx):
+    """Sopra le note: quello che è arrivato da tk-clienti su un altro dispositivo (None se niente)."""
+    a = arrivo(ctx.impostazioni)
+    if not a:
+        return None
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+    from tknote import ACCENTO_SCURO
+    from tknote.grafica import NAVY, ic, pulsante
+    w = QWidget(objectName="arrivo")
+    w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    w.setStyleSheet("QWidget#arrivo { background:rgba(234,88,12,.10); border-radius:14px; }")
+    h = QHBoxLayout(w)
+    h.setContentsMargins(16, 10, 10, 10)
+    h.setSpacing(10)
+    i = QLabel()
+    i.setPixmap(ic("allegato", ACCENTO_SCURO, 22).pixmap(22, 22))
+    i.setStyleSheet("background:transparent;")
+    h.addWidget(i)
+    t = QLabel(a["testo"], wordWrap=True)
+    t.setStyleSheet(f"color:{NAVY}; font-size:13.5px; font-weight:700; background:transparent;")
+    h.addWidget(t, 1)
+    h.addWidget(pulsante("Apri", lambda: apri_arrivo(ctx), "", "accento", "#ffffff"))
+    h.addWidget(pulsante("", lambda: chiudi_arrivo(ctx), "chiudi", "", tip="Chiudi"))
+    return w
+
+
+def righe_in_coppia(ctx):
+    """Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca.
+    [(titolo, testo)] e se mostrare «Scaricala»."""
+    from tknote.dati import data_breve
+    imp = ctx.impostazioni
+    qui = tk_coppia.installato(TK_CLIENTI)
+    altrove = nuvola.presenze(imp) if _drive(ctx) else []
+    righe = [("Su questo computer", "installato" if qui else "non installato")]
+    if _drive(ctx):
+        righe.append(("Altri dispositivi", nuvola.descrivi_presenze(altrove) if altrove else "nessuno"))
+    else:
+        righe.append(("Altri dispositivi", "collega Google Drive con la stessa email anche in tk-clienti"))
+    for chiave, etichetta in (("coppia_mandato", "Ultimo mandato"), ("coppia_ricevuto", "Ultimo ricevuto")):
+        r = nuvola.ricordo(imp, chiave)
+        if r:
+            righe.append((etichetta, f"{r[0]}, {data_breve(r[1])}"))
+    return righe, not qui and not altrove
