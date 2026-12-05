@@ -591,6 +591,7 @@ class MainWindow(QMainWindow):
         drive = cartella_drive.drive_scelto(self)
         s = Sincronizzatore(self.archivio, drive, self._dispositivo, temp)
         s.esegui()
+        coppia.unisci_doppioni(self.archivio)
         info = {}
         if coppia.giro_nuvola(self, drive):  # presenza e messaggi da tk-clienti
             info["coppia_nuovo"] = True

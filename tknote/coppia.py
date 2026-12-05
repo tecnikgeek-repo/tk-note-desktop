@@ -73,6 +73,34 @@ def _cifre(s):
     return d[-9:] if len(d) > 9 else d
 
 
+def _uid_da(archivio, uid):
+    """Il codice della cartella nuova = quello del cliente di tk-clienti: se due dispositivi ricevono lo stesso cliente
+    insieme creano la stessa cartella e la sincronizzazione la fonde (prima nascevano due cartelle uguali)."""
+    if not uid or any(c.uid == uid for c in archivio.tutte_cartelle) or uid in archivio.eliminati:
+        return ""
+    return uid
+
+
+def unisci_doppioni(archivio):
+    """I doppioni nati prima della 1.6.5, quando due dispositivi ricevevano lo stesso cliente da tk-clienti insieme:
+    delle cartelle legate allo stesso cliente resta quella col codice del cliente, poi quella con dentro qualcosa, poi
+    il codice più piccolo (la stessa scelta su tutti i dispositivi); le altre si tolgono, solo se vuote."""
+    def vuota(c):
+        return (all(n.cartella != c.id for n in archivio.tutte_note) and not archivio.documenti_in(c.id)
+                and all(x.padre != c.id for x in archivio.tutte_cartelle))
+    gruppi = {}
+    for c in archivio.tutte_cartelle:
+        if c.cliente and not c.cestinata and c.rif_clienti:
+            gruppi.setdefault(c.rif_clienti, []).append(c)
+    for rif, l in gruppi.items():
+        if len(l) < 2:
+            continue
+        l.sort(key=lambda c: f"{0 if c.uid == rif else 1}{1 if vuota(c) else 0}{c.uid}")
+        for c in l[1:]:
+            if vuota(c):
+                archivio.elimina(c)
+
+
 def cartella_del_cliente(archivio, x):
     """La cartella del cliente: prima il legame (uid), poi lo stesso nome (prima quelle dei clienti), poi lo stesso
     telefono, altrimenti una nuova. Il legame col cliente si ricorda. I contatti che mancano si completano con quelli
@@ -81,7 +109,8 @@ def cartella_del_cliente(archivio, x):
     x = {k: x.get(k, "") for k in _CAMPI}
     trovata = trova_cartella_del_cliente(archivio, x)
     if trovata is None:
-        return archivio.salva_cartella(Cartella(nome=x["nome"] or "Cliente", cliente=True, telefono=x["telefono"],
+        return archivio.salva_cartella(Cartella(uid=_uid_da(archivio, x["uid"]), nome=x["nome"] or "Cliente",
+                                                cliente=True, telefono=x["telefono"],
                                                 email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"]))
     cambiata = False
     if x["uid"] and trovata.rif_clienti != x["uid"]:
