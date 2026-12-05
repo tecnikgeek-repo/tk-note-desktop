@@ -132,6 +132,47 @@ def ricordo(memoria, chiave):
         return v[0], 0
 
 
+GIORNI_PRIMA_DEL_SAPEVI = 3
+GIORNI_PROMEMORIA_SAPEVI = 30
+
+
+def sapevi_da_mostrare(memoria, altra_ce, ora=None):
+    """«Lo sapevi che…»: si mostra se l'altra app non c'è da nessuna parte, dopo almeno 3 giorni d'uso, e se è già
+    stato chiuso una volta solo dopo 30 giorni. In `coppia_sapevi`: inizio (ms), poi «inizio\\nchiuso», poi «mai».
+    La prima volta segna l'inizio e non lo mostra."""
+    ora = adesso() if ora is None else ora
+    v = _leggi(memoria, "coppia_sapevi")
+    if v == "mai":
+        return False
+    p = v.split("\n")
+    try:
+        inizio = int(p[0])
+    except ValueError:
+        memoria.setValue("coppia_sapevi", str(ora))
+        return False
+    if altra_ce or ora - inizio < GIORNI_PRIMA_DEL_SAPEVI * _GIORNO:
+        return False
+    if len(p) < 2:
+        return True
+    try:
+        chiuso = int(p[1])
+    except ValueError:
+        chiuso = ora
+    return ora - chiuso >= GIORNI_PROMEMORIA_SAPEVI * _GIORNO
+
+
+def sapevi_chiuso(memoria, mai=False, ora=None):
+    """Chiuso con la X o con «Scaricala»: la prima volta torna dopo 30 giorni, la seconda mai più.
+    mai = «Non mostrarlo più»."""
+    ora = adesso() if ora is None else ora
+    p = _leggi(memoria, "coppia_sapevi").split("\n")
+    try:
+        inizio = int(p[0])
+    except ValueError:
+        inizio = ora
+    memoria.setValue("coppia_sapevi", "mai" if mai or len(p) > 1 else f"{inizio}\n{ora}")
+
+
 class CoppiaNuvola:
     def __init__(self, casella, memoria, app, dispositivo, nome, piattaforma, versione, temp, ora=None):
         self.casella, self.memoria = casella, memoria

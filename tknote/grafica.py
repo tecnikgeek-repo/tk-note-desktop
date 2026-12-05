@@ -128,10 +128,12 @@ QDialog#tk QPushButton#voce {{ background:{NAVY_2}; border:1px solid {NAVY_3}; c
 QDialog#tk QPushButton#voce:hover {{ background:{NAVY_3}; }}
 QDialog#tk QPushButton#ghost {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff; }}
 QDialog#tk QTreeWidget {{ background:{NAVY_2}; border:1px solid {NAVY_3}; border-radius:12px; color:#fff;
-  padding:4px; outline:0; }}
+  padding:4px; outline:0; show-decoration-selected:0; selection-background-color:transparent; }}
 QDialog#tk QTreeWidget::item {{ padding:7px 4px; border-radius:8px; }}
 QDialog#tk QTreeWidget::item:selected {{ background:{ACCENTO}; color:#fff; }}
 QDialog#tk QTreeWidget::item:hover {{ background:{NAVY_3}; }}
+QDialog#tk QTreeWidget::branch, QDialog#tk QTreeWidget::branch:selected,
+QDialog#tk QTreeWidget::branch:hover {{ background:{NAVY_2}; }}
 QLineEdit#titolonota {{ background:transparent; border:0; font-size:21px; font-weight:800; padding:0; min-height:36px; }}
 QPlainTextEdit#testonota {{ background:transparent; border:0; font-size:15px; selection-background-color:{ACCENTO};
   selection-color:#fff; }}

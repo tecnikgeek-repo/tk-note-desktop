@@ -236,6 +236,24 @@ def ultimo_mandato_e_ricevuto():
 
 
 @prova
+def lo_sapevi():
+    m, g = Memoria(), GIORNO
+    uguale(N.sapevi_da_mostrare(m, False, 1000), False, "primo avvio: no, segna l'inizio")
+    uguale(N.sapevi_da_mostrare(m, False, 1000 + 2 * g), False, "dopo 2 giorni: no")
+    uguale(N.sapevi_da_mostrare(m, True, 1000 + 3 * g), False, "l'altra c'è: no")
+    uguale(N.sapevi_da_mostrare(m, False, 1000 + 3 * g), True, "dopo 3 giorni: sì")
+    N.sapevi_chiuso(m, ora=1000 + 4 * g)
+    uguale(N.sapevi_da_mostrare(m, False, 1000 + 20 * g), False, "chiuso: non prima di 30 giorni")
+    uguale(N.sapevi_da_mostrare(m, False, 1000 + 34 * g), True, "promemoria dopo 30 giorni")
+    N.sapevi_chiuso(m, ora=1000 + 35 * g)
+    uguale(N.sapevi_da_mostrare(m, False, 1000 + 400 * g), False, "chiuso due volte: mai più")
+    m2 = Memoria()
+    N.sapevi_da_mostrare(m2, False, 1000)
+    N.sapevi_chiuso(m2, mai=True, ora=2000)
+    uguale(N.sapevi_da_mostrare(m2, False, 1000 + 400 * g), False, "Non mostrarlo più")
+
+
+@prova
 def campione_dal_telefono():
     """Il campione scritto dall'app (coppia_nuvola_test.dart): presenza e messaggio si leggono e si eseguono."""
     f = os.path.join(CAMPIONI, "coppia-dal-telefono.json")

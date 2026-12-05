@@ -73,10 +73,13 @@ class PaginaNote(Pagina):
 
     def riempi(self):
         a = self.ctx.archivio
-        from tknote.coppia import riquadro_arrivo
+        from tknote.coppia import riquadro_arrivo, riquadro_sapevi
         arrivo = riquadro_arrivo(self.ctx)  # arrivato da tk-clienti su un altro dispositivo
         if arrivo is not None:
             self.corpo.addWidget(arrivo)
+        sapevi = riquadro_sapevi(self.ctx)  # «Lo sapevi che…» se tk-clienti non c'è da nessuna parte
+        if sapevi is not None:
+            self.corpo.addWidget(sapevi)
         tutte = a.note
         self._pastiglie(tutte)
         note = dati.ordina([n for n in tutte if self.filtro is None or n.colore == self.filtro],

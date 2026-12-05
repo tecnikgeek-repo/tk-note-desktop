@@ -7,7 +7,7 @@ import shutil
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QDateTime, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateTimeEdit, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
@@ -148,6 +148,13 @@ def imposta_pin(parent, sicurezza):
 
 # ───────────────────────── scelte ─────────────────────────
 
+def _icona_albero(nome, colore):
+    """Icona dell'albero: col suo colore, bianca sulla riga scelta (sul fondo arancione non sparisce)."""
+    i = ic(nome, colore, 18)
+    i.addPixmap(ic(nome, "#ffffff", 18).pixmap(36, 36), QIcon.Mode.Selected)
+    return i
+
+
 def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove la metto?"):
     """Albero delle cartelle con «Nessuna cartella» in cima. Ritorna (id,) — id None = nessuna — oppure None."""
     d = TkDialog(parent, 420)
@@ -159,7 +166,7 @@ def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove l
     albero.setMinimumHeight(320)
     vietate = archivio.con_discendenti(escludi) if escludi is not None else set()
     radice = QTreeWidgetItem(["Nessuna cartella"])
-    radice.setIcon(0, ic("nota", "#cbd5e1", 18))
+    radice.setIcon(0, _icona_albero("nota", "#cbd5e1"))
     radice.setData(0, Qt.ItemDataRole.UserRole, None)
     albero.addTopLevelItem(radice)
     if attuale is None:
@@ -170,7 +177,7 @@ def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove l
             if c.id in vietate:
                 continue
             it = QTreeWidgetItem([c.nome])
-            it.setIcon(0, ic("persona" if c.cliente else "cartella", colore_nota(c.colore)[2], 18))
+            it.setIcon(0, _icona_albero("persona" if c.cliente else "cartella", colore_nota(c.colore)[2]))
             it.setData(0, Qt.ItemDataRole.UserRole, c.id)
             if padre_item is None:
                 albero.addTopLevelItem(it)
