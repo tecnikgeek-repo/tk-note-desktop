@@ -5,6 +5,8 @@ stessi file, così telefoni e computer si parlano.
 
 - presenza-<app>-<dispositivo>.json: chi c'è e dove (app, versione, piattaforma, nome del dispositivo, quando).
 - coppia-<app destinataria>-<id>.json, col PDF accanto (.pdf): un messaggio da eseguire una volta sola.
+- coppia-rubrica-<app>.json: i clienti di quel programma (uno per app, lo scrivono tutti i suoi dispositivi), così
+  compaiono da soli anche nell'altro; «visti» = i clienti dell'altra app già passati di qui.
 
 Ogni programma cancella solo i file suoi: la sua presenza e i messaggi indirizzati a lui. Un messaggio lo prende chi
 riesce a cancellarne il file: se lo stanno leggendo due dispositivi insieme, uno solo lo esegue.
@@ -24,6 +26,17 @@ GIORNI_PRESENZA = 60
 GIORNI_MESSAGGI = 30
 _GIORNO = 24 * 3600 * 1000
 _RINNOVA_PRESENZA = 20 * 3600 * 1000
+
+
+CAMPI_RUBRICA = ("uid", "rif", "nome", "telefono", "email", "indirizzo")
+
+
+def impronta_coppia(testo):
+    """Impronta corta di un testo (FNV-1a 32 bit), per sapere se la rubrica è cambiata."""
+    h = 0x811c9dc5
+    for b in testo.encode("utf-8"):
+        h = ((h ^ b) * 0x01000193) & 0xffffffff
+    return f"{h:08x}"
 
 
 def piattaforma():
@@ -205,7 +218,11 @@ class CoppiaNuvola:
     def _mia_presenza(self):
         return f"presenza-{self.app}-{self.dispositivo}.json"
 
-    def giro(self, esegui):
+    @property
+    def _mia_rubrica(self):
+        return f"coppia-rubrica-{self.app}.json"
+
+    def giro(self, esegui, rubrica=None):
         """A ogni sincronizzazione: la mia presenza, quelle dell'altra app e i messaggi arrivati. esegui(m) riceve il
         messaggio (col «percorso» del PDF scaricato, se c'è) e gestisce da sé i suoi errori. Quanti eseguiti."""
         files = self.casella.elenco_coppia()
@@ -310,7 +327,60 @@ class CoppiaNuvola:
         for f in pdf.values():
             if ora - t(f) > _GIORNO:
                 self.casella.elimina_coppia(f)
+
+        # 4. la rubrica: i clienti dell'altro programma compaiono qui, i miei là
+        if rubrica is not None:
+            self._rubrica(files, *rubrica)
         return eseguiti
+
+    def _rubrica(self, files, mia, arriva):
+        """mia() → i miei clienti (CAMPI_RUBRICA); arriva(cliente, nuovo): nuovo = mai visto qui, si crea se manca;
+        già visto: si collega e si completa solo se c'è ancora (se l'utente l'ha cancellato qui non torna)."""
+        def t(f):
+            return ms(f["modifiedTime"])
+        visti = set(_elenco(_leggi(self.memoria, "coppia_rubrica_visti")))
+        # i «visti» degli altri miei dispositivi
+        mio = next((f for f in files if f["name"] == self._mia_rubrica), None)
+        if mio and str(t(mio)) != _leggi(self.memoria, "coppia_rubrica_mia_t"):
+            try:
+                j = json.loads(self.casella.leggi_coppia(mio).decode("utf-8"))
+                if isinstance(j, dict) and isinstance(j.get("visti"), list):
+                    visti.update(str(x) for x in j["visti"])
+                self.memoria.setValue("coppia_rubrica_mia_t", str(t(mio)))
+            except Exception:  # noqa: BLE001
+                pass
+        # i clienti dell'altro programma (solo se il file è cambiato)
+        sua = next((f for f in files if f["name"] == f"coppia-rubrica-{self.altra}.json"), None)
+        if sua and str(t(sua)) != _leggi(self.memoria, "coppia_rubrica_sua_t"):
+            tutto = True
+            try:
+                j = json.loads(self.casella.leggi_coppia(sua).decode("utf-8"))
+                clienti = j["clienti"] if isinstance(j, dict) and str(j.get("formato")) == "1"                     and isinstance(j.get("clienti"), list) else []
+                for c in clienti:
+                    if not isinstance(c, dict):
+                        continue
+                    m = {k: str(c.get(k) or "").strip() for k in CAMPI_RUBRICA}
+                    if not m["uid"]:
+                        continue
+                    try:
+                        arriva(m, m["uid"] not in visti)
+                        visti.add(m["uid"])
+                    except Exception:  # noqa: BLE001
+                        tutto = False
+            except Exception:  # noqa: BLE001
+                tutto = False
+            if tutto:
+                self.memoria.setValue("coppia_rubrica_sua_t", str(t(sua)))
+        elenco = sorted(visti)
+        self.memoria.setValue("coppia_rubrica_visti", json.dumps(elenco))
+        # la mia rubrica: si riscrive solo se è cambiata
+        contenuto = json.dumps({"formato": 1, "app": self.app,
+                                "clienti": [{k: str(c.get(k) or "") for k in CAMPI_RUBRICA} for c in mia()],
+                                "visti": elenco}, ensure_ascii=False)
+        firma = impronta_coppia(contenuto)
+        if mio is None or _leggi(self.memoria, "coppia_rubrica_firma") != firma:
+            self.casella.carica_coppia(self._mia_rubrica, contenuto.encode("utf-8"), mio)
+            self.memoria.setValue("coppia_rubrica_firma", firma)
 
     def manda(self, dati, pdf=None):
         """Manda un messaggio all'altro programma su un altro dispositivo; pdf (percorso) viaggia accanto. L'id."""
@@ -336,6 +406,7 @@ class CoppiaNuvola:
     def svuota(self):
         """«Scollega e cancella»: tutti i file della coppia che sono di questo programma."""
         for f in self.casella.elenco_coppia():
-            if f["name"].startswith(f"presenza-{self.app}-") or f["name"].startswith(f"coppia-{self.app}-"):
+            if f["name"].startswith(f"presenza-{self.app}-") or f["name"].startswith(f"coppia-{self.app}-")                     or f["name"] == self._mia_rubrica:
                 self.casella.elimina_coppia(f)
         self.memoria.setValue("coppia_presenza", "")
+        self.memoria.setValue("coppia_rubrica_firma", "")

@@ -254,6 +254,48 @@ def lo_sapevi():
 
 
 @prova
+def rubrica_clienti_da_soli():
+    """Come la prova Dart: i clienti passano, si legano, quelli cancellati non tornano (anche su un altro dispositivo)."""
+    s, mc, mn = Spazio(), Memoria(), Memoria()
+    clienti = [{"uid": "c1", "rif": "", "nome": "Mario Rossi", "telefono": "333", "email": "", "indirizzo": ""}]
+    cartelle = [{"uid": "n1", "rif": "", "nome": "Anna Bianchi", "telefono": "", "email": "", "indirizzo": "Via Roma 1"}]
+
+    def rubrica(mie):
+        def arriva(x, nuovo):
+            c = next((m for m in mie if m["uid"] == x["rif"] or m["rif"] == x["uid"]), None)
+            if c is not None:
+                c["rif"] = x["uid"]
+            elif nuovo:
+                mie.append({**x, "uid": "nuovo-" + x["uid"], "rif": x["uid"]})
+        return (lambda: mie), arriva
+
+    def giro(app, mem=None, did=None):
+        s.ora += 60000
+        mie = clienti if app == "tk-clienti" else cartelle
+        disp(s, mem or (mc if app == "tk-clienti" else mn), app, did or app, app).giro(lambda m: None, rubrica(mie))
+
+    for app in ("tk-clienti", "tk-note", "tk-clienti", "tk-note"):
+        giro(app)
+    uguale([c["nome"] for c in cartelle], ["Anna Bianchi", "Mario Rossi"], "cartelle")
+    uguale([c["nome"] for c in clienti], ["Mario Rossi", "Anna Bianchi"], "clienti")
+    uguale(clienti[-1]["indirizzo"], "Via Roma 1", "indirizzo")
+    uguale((cartelle[-1]["rif"], clienti[0]["rif"]), ("c1", "nuovo-c1"), "legami")
+    giro("tk-clienti")
+    giro("tk-note")
+    uguale((len(cartelle), len(clienti)), (2, 2), "niente doppioni")
+    clienti.pop()
+    giro("tk-clienti")
+    cartelle[0]["telefono"] = "081"
+    giro("tk-note")
+    giro("tk-clienti")
+    uguale([c["nome"] for c in clienti], ["Mario Rossi"], "cancellato non torna")
+    giro("tk-clienti", Memoria(), "altro")
+    uguale([c["nome"] for c in clienti], ["Mario Rossi"], "nemmeno su un altro dispositivo")
+    uguale({n for n in s.nomi if n.startswith("coppia-rubrica-")},
+           {"coppia-rubrica-tk-clienti.json", "coppia-rubrica-tk-note.json"}, "file")
+
+
+@prova
 def campione_dal_telefono():
     """Il campione scritto dall'app (coppia_nuvola_test.dart): presenza e messaggio si leggono e si eseguono."""
     f = os.path.join(CAMPIONI, "coppia-dal-telefono.json")

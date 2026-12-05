@@ -79,18 +79,7 @@ def cartella_del_cliente(archivio, x):
     arrivati, quelli scritti qui non si toccano."""
     from tknote.dati import Cartella
     x = {k: x.get(k, "") for k in _CAMPI}
-    nome, tel = _normale(x["nome"]), _cifre(x["telefono"])
-    vive = [c for c in archivio.tutte_cartelle if c.cestinata == 0 and not archivio.cartella_nascosta(c.id)]
-    trovata = None
-    if x["uid"]:
-        trovata = next((c for c in vive if c.rif_clienti == x["uid"]), None)
-    if trovata is None and x["rif"]:
-        trovata = next((c for c in vive if c.uid == x["rif"]), None)
-    if trovata is None and nome:
-        trovata = next((c for c in vive if c.cliente and _normale(c.nome) == nome), None) or \
-            next((c for c in vive if _normale(c.nome) == nome), None)
-    if trovata is None and len(tel) >= 6:
-        trovata = next((c for c in vive if c.cliente and _cifre(c.telefono) == tel), None)
+    trovata = trova_cartella_del_cliente(archivio, x)
     if trovata is None:
         return archivio.salva_cartella(Cartella(nome=x["nome"] or "Cliente", cliente=True, telefono=x["telefono"],
                                                 email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"]))
@@ -104,6 +93,37 @@ def cartella_del_cliente(archivio, x):
             setattr(trovata, k, x[k])
             cambiata = True
     return archivio.salva_cartella(trovata) if cambiata else trovata
+
+
+def trova_cartella_del_cliente(archivio, x):
+    """La cartella del cliente se c'è già (stesse regole di cartella_del_cliente), senza crearla."""
+    x = {k: x.get(k, "") for k in _CAMPI}
+    nome, tel = _normale(x["nome"]), _cifre(x["telefono"])
+    vive = [c for c in archivio.tutte_cartelle if c.cestinata == 0 and not archivio.cartella_nascosta(c.id)]
+    trovata = None
+    if x["uid"]:
+        trovata = next((c for c in vive if c.rif_clienti == x["uid"]), None)
+    if trovata is None and x["rif"]:
+        trovata = next((c for c in vive if c.uid == x["rif"]), None)
+    if trovata is None and nome:
+        trovata = next((c for c in vive if c.cliente and _normale(c.nome) == nome), None) or \
+            next((c for c in vive if _normale(c.nome) == nome), None)
+    if trovata is None and len(tel) >= 6:
+        trovata = next((c for c in vive if c.cliente and _cifre(c.telefono) == tel), None)
+    return trovata
+
+
+def rubrica(archivio):
+    """La rubrica di tk-note per il giro nello spazio Google: le cartelle dei clienti (non cestinate né nascoste)
+    vanno in tk-clienti, i clienti di tk-clienti diventano cartelle qui (quelli cancellati qui non tornano)."""
+    def mia():
+        return [json.loads(cliente_coppia(c)) for c in archivio.tutte_cartelle
+                if c.cliente and c.cestinata == 0 and c.uid and not archivio.cartella_nascosta(c.id)]
+
+    def arriva(x, nuovo):
+        if nuovo or trova_cartella_del_cliente(archivio, x) is not None:
+            cartella_del_cliente(archivio, x)
+    return mia, arriva
 
 
 # ───────────────────────── verso tk-clienti ─────────────────────────
@@ -278,7 +298,8 @@ def arrivo_da_nuvola(archivio, memoria, m, colore=2):
 def giro_nuvola(ctx, drive):
     """Dopo la sincronizzazione dei dati: presenza e messaggi da tk-clienti. Quanti messaggi sono arrivati."""
     colore = int(ctx.impostazioni.value("colore_nuove", 2))
-    return coppia_nuvola(ctx, drive).giro(lambda m: arrivo_da_nuvola(ctx.archivio, ctx.impostazioni, m, colore))
+    return coppia_nuvola(ctx, drive).giro(lambda m: arrivo_da_nuvola(ctx.archivio, ctx.impostazioni, m, colore),
+                                          rubrica(ctx.archivio))
 
 
 def arrivo(memoria):
@@ -343,7 +364,7 @@ def card_in_coppia(ctx):
     drive = _drive(ctx)
     k, v = card()
     v.addLayout(titolo_card("In coppia con tk-clienti", "scambia"))
-    v.addWidget(descrizione("Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare."))
+    v.addWidget(descrizione("Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare. I clienti creati in una compaiono da soli anche nell'altra, con Google Drive collegato alla stessa email."))
     qui = tk_coppia.installato(TK_CLIENTI)
     altrove = nuvola.presenze(imp) if drive else []
     accoppiate = bool(qui or altrove)

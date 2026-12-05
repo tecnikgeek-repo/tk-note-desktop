@@ -30,6 +30,10 @@ from tknote import VERSION
 from tknote.dati import (Cartella, Documento, Nota, UID_RECUPERATI, adesso, impronta)
 
 PERMESSO = "https://www.googleapis.com/auth/drive.appdata"
+# in più, per la cartella scelta nel Drive: il permesso leggero vede solo i file e le cartelle create da tk-note e
+# tk-clienti (stesso progetto Google), mai gli altri file dell'utente
+PERMESSO_CARTELLA = "https://www.googleapis.com/auth/drive.file"
+TIPO_CARTELLA = "application/vnd.google-apps.folder"
 _API = "https://www.googleapis.com/drive/v3/files"
 _INVIO = "https://www.googleapis.com/upload/drive/v3/files"
 _AGENTE = f"tk-note/{VERSION} (computer)"
@@ -96,6 +100,7 @@ class AccessoGoogle:
         self._chiave = None
         self._scade = 0
         self._lock = threading.Lock()
+        self.permessi = ""
 
     def collegato(self):
         try:
@@ -146,7 +151,7 @@ class AccessoGoogle:
         ritorno = f"http://127.0.0.1:{server.server_address[1]}"
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
             "client_id": cid, "redirect_uri": ritorno, "response_type": "code",
-            "scope": f"{PERMESSO} openid email", "code_challenge": sfida, "code_challenge_method": "S256",
+            "scope": f"{PERMESSO} {PERMESSO_CARTELLA} openid email", "code_challenge": sfida, "code_challenge_method": "S256",
             "state": stato, "access_type": "offline", "prompt": "consent select_account"})
         try:
             if not apri_browser(url):
@@ -172,6 +177,7 @@ class AccessoGoogle:
         self.vault.set_secret(self.VOCE, j["refresh_token"])
         with self._lock:
             self._chiave, self._scade = j["access_token"], time.time() + int(j.get("expires_in", 3600)) - 60
+            self.permessi = j.get("scope", "")
         return _email_da_id_token(j.get("id_token", ""))
 
     def scollega(self):
@@ -216,7 +222,16 @@ class AccessoGoogle:
             if stato != 200:
                 raise ErroreRete(f"token {stato}")
             self._chiave, self._scade = j["access_token"], time.time() + int(j.get("expires_in", 3600)) - 60
+            self.permessi = j.get("scope", "")
             return self._chiave
+
+
+def ha_permesso_cartella(accesso):
+    """Se il collegamento ha già il permesso per le cartelle (i collegamenti fatti prima della 1.6.2/1.4.2 no)."""
+    accesso.chiave()
+    if not accesso.permessi:  # chiave presa prima di sapere i permessi: se ne prende una nuova
+        accesso.chiave(scaduta=accesso._chiave)
+    return PERMESSO_CARTELLA in accesso.permessi
 
 
 def _email_da_id_token(t):
@@ -238,14 +253,21 @@ class FileNuvola:
 class Drive:
     """Lo spazio di tk-note su Google Drive (appDataFolder)."""
 
-    def __init__(self, accesso):
+    def __init__(self, accesso, cartella=None, per_cartelle=False):
+        """cartella = id della cartella scelta per i dati (None = lo spazio nascosto delle app); per_cartelle =
+        serve il permesso delle cartelle anche senza una cartella scelta (per sceglierla)."""
         self.accesso = accesso
+        self.cartella = cartella or None
+        self.per_cartelle = per_cartelle
         self._chiave = None
 
     def _manda(self, metodo, url, dati=None, intestazioni=None, tempo=300):
         """Una richiesta; se la chiave è scaduta ne prende un'altra e riprova una volta."""
         for volta in range(2):
             if self._chiave is None:
+                self._chiave = self.accesso.chiave()
+                if (self.cartella or self.per_cartelle) and not ha_permesso_cartella(self.accesso):
+                    raise Frase("Ricollega Google Drive dalle Impostazioni: serve il permesso per la cartella scelta.")
                 self._chiave = self.accesso.chiave()
             stato, testa, corpo = _http(metodo, url, dati, {"Authorization": f"Bearer {self._chiave}",
                                                              **(intestazioni or {})}, tempo)
@@ -265,8 +287,10 @@ class Drive:
     def elenco(self):
         out, pagina = [], None
         while True:
-            q = {"spaces": "appDataFolder", "pageSize": "1000", "orderBy": "modifiedTime desc",
-                 "fields": "nextPageToken,files(id,name,modifiedTime)"}
+            q = {"spaces": "drive" if self.cartella else "appDataFolder", "pageSize": "1000",
+                 "orderBy": "modifiedTime desc", "fields": "nextPageToken,files(id,name,modifiedTime)"}
+            if self.cartella:
+                q["q"] = f"'{self.cartella}' in parents and trashed = false"
             if pagina:
                 q["pageToken"] = pagina
             _, corpo = self._manda("GET", _API + "?" + urllib.parse.urlencode(q))
@@ -286,12 +310,13 @@ class Drive:
         with open(dest, "wb") as fh:
             fh.write(corpo)
 
-    def carica(self, nome, percorso, esistente=None):
+    def carica(self, nome, percorso, esistente=None, genitore=None):
+        """I dati nella cartella scelta (o nello spazio delle app); la coppia passa genitore="appDataFolder"."""
         peso = os.path.getsize(percorso)
         url = f"{_INVIO}/{esistente.id}?uploadType=resumable" if esistente else f"{_INVIO}?uploadType=resumable"
         meta = {"name": nome}
         if esistente is None:
-            meta["parents"] = ["appDataFolder"]
+            meta["parents"] = [genitore or self.cartella or "appDataFolder"]
         testa, _ = self._manda("PATCH" if esistente else "POST", url, json.dumps(meta).encode(),
                                {"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Length": str(peso)})
         dove = testa.get("Location") or testa.get("location")
@@ -328,7 +353,7 @@ class Drive:
         try:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(dati)
-            self.carica(nome, t, FileNuvola(esistente["id"], nome, None) if esistente else None)
+            self.carica(nome, t, FileNuvola(esistente["id"], nome, None) if esistente else None, "appDataFolder")
         finally:
             try:
                 os.remove(t)
@@ -343,6 +368,47 @@ class Drive:
             if str(e).endswith("404"):
                 return False
             raise
+
+    # ── la cartella dei dati nel Drive dell'utente (come drive.dart delle app) ──
+    def cartelle(self):
+        """Le cartelle create da tk-note e tk-clienti (col permesso leggero si vedono solo quelle): [(id, nome)]."""
+        out, pagina = [], None
+        while True:
+            q = {"spaces": "drive", "pageSize": "1000", "orderBy": "name",
+                 "q": f"mimeType = '{TIPO_CARTELLA}' and trashed = false", "fields": "nextPageToken,files(id,name)"}
+            if pagina:
+                q["pageToken"] = pagina
+            _, corpo = self._manda("GET", _API + "?" + urllib.parse.urlencode(q))
+            j = json.loads(corpo)
+            out += [(f["id"], f["name"]) for f in j.get("files", [])]
+            pagina = j.get("nextPageToken")
+            if not pagina:
+                return out
+
+    def crea_cartella(self, nome):
+        """Una cartella nuova in «Il mio Drive»: (id, nome)."""
+        _, corpo = self._manda("POST", _API + "?fields=id,name",
+                               json.dumps({"name": nome, "mimeType": TIPO_CARTELLA}).encode(),
+                               {"Content-Type": "application/json; charset=UTF-8"})
+        j = json.loads(corpo)
+        return j["id"], j["name"]
+
+    def leggi_scelta(self, app):
+        """La cartella scelta per app (coppia-cartella-<app>.json nello spazio delle app, la leggono tutti i suoi
+        dispositivi, telefoni e computer): (id, nome) oppure None."""
+        f = next((f for f in self.elenco_coppia() if f["name"] == f"coppia-cartella-{app}.json"), None)
+        if f is None:
+            return None
+        try:
+            j = json.loads(self.leggi_coppia(f).decode("utf-8"))
+            return str(j.get("id") or ""), str(j.get("nome") or "")
+        except (ValueError, AttributeError):
+            return None
+
+    def scrivi_scelta(self, app, cid, nome):
+        f = next((f for f in self.elenco_coppia() if f["name"] == f"coppia-cartella-{app}.json"), None)
+        self.carica_coppia(f"coppia-cartella-{app}.json", json.dumps(
+            {"formato": 1, "id": cid, "nome": nome, "quando": int(time.time() * 1000)}, ensure_ascii=False).encode("utf-8"), f)
 
 
 def _data_drive(t):

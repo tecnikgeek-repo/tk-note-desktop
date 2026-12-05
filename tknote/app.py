@@ -14,7 +14,8 @@ from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QProgressBar, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
 
-from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, coppia, dati, pro, updater, vault)
+from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, cartella_drive, coppia, dati, pro, updater,
+                    vault)
 from tknote.comuni import Sicurezza, chiedi_pin
 from tknote.dati import Archivio, Nota, RigaLista, apri_database
 from tknote.editor import EditorNota, Lettore
@@ -586,7 +587,8 @@ class MainWindow(QMainWindow):
         """Gira nel thread del regista: niente finestre qui."""
         temp = os.path.join(data_dir(), "tmp")
         os.makedirs(temp, exist_ok=True)
-        drive = Drive(self.accesso)
+        cartella_drive.segui(self)  # la cartella scelta su un altro dispositivo
+        drive = cartella_drive.drive_scelto(self)
         s = Sincronizzatore(self.archivio, drive, self._dispositivo, temp)
         s.esegui()
         info = {}
@@ -600,6 +602,12 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001
                 pass
         return info
+
+    def svuota_drive(self, drive):
+        """Toglie i file di tk-note da [drive] (dopo uno spostamento di cartella)."""
+        temp = os.path.join(data_dir(), "tmp")
+        os.makedirs(temp, exist_ok=True)
+        Sincronizzatore(self.archivio, drive, self._dispositivo, temp).svuota()
 
     @property
     def _dispositivo(self):
@@ -674,7 +682,7 @@ class MainWindow(QMainWindow):
             if s == "cancella":
                 temp = os.path.join(data_dir(), "tmp")
                 os.makedirs(temp, exist_ok=True)
-                Sincronizzatore(self.archivio, Drive(self.accesso), self._dispositivo, temp).svuota()
+                Sincronizzatore(self.archivio, cartella_drive.drive_scelto(self), self._dispositivo, temp).svuota()
             c = coppia.coppia_nuvola(self)
             c.svuota() if s == "cancella" else c.togli_presenza()
             self.accesso.scollega()
@@ -682,7 +690,8 @@ class MainWindow(QMainWindow):
 
         def fatto(_):
             attesa.accept()
-            for k, val in (("drive", False), ("ultima_sync", 0), ("drive_account", ""), ("altri", -1),
+            for k, val in (("drive", False), ("ultima_sync", 0), ("drive_account", ""), ("drive_cartella", ""),
+                           ("drive_cartella_nome", ""), ("altri", -1),
                            ("ultimo_altri", 0)):
                 self.impostazioni.setValue(k, val)
             self.regista.cambiato.emit()

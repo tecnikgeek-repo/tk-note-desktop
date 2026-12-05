@@ -542,6 +542,8 @@ class PaginaImpostazioni(Pagina):
             v.addWidget(descrizione("Note, liste, cartelle e documenti si sincronizzano da soli."))
             if imp.value("drive_account", ""):
                 v.addWidget(info_riga("Account", imp.value("drive_account")))
+            from tknote import cartella_drive
+            v.addWidget(info_riga("Cartella", cartella_drive.nome_cartella(imp)))
             v.addWidget(info_riga("Stato", "Sto sincronizzando…" if reg.in_corso else (reg.esito or "—")))
             ultima = int(imp.value("ultima_sync", 0) or 0)
             v.addWidget(info_riga("Ultima volta", nuvola.data_ora_coppia(ultima) if ultima else "—"))
@@ -557,6 +559,7 @@ class PaginaImpostazioni(Pagina):
                                  "Sincronizza adesso (F5)"))
             b.addWidget(pulsante("Scollega", self._scollega, "chiudi", ""))
             v.addLayout(b)
+            v.addWidget(pulsante("Scegli la cartella", lambda: cartella_drive.scegli_cartella(ctx.finestra), "cartella", ""))
             v.addWidget(pulsante("Scollega e cancella i dati su Google Drive", lambda: self._scollega(True), "cestino",
                                  "", ROSSO))
             if reg.in_corso:
