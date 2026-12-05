@@ -84,32 +84,36 @@ def _scegli(win, cartelle, attuale):
 
 
 def dopo_collegamento(win, frase="Google Drive collegato"):
-    """Subito dopo «Collega Google Drive» (il permesso per le cartelle c'è già, come nelle app): se un altro
-    dispositivo ha già scelto la cartella la si segue senza chiedere, altrimenti si fa creare o scegliere (chiudendo
-    si resta nello spazio nascosto). Poi la prima sincronizzazione; se nello spazio nascosto c'erano già dati, prima si
-    prendono da lì e poi si spostano nella cartella."""
+    """Subito dopo «Collega Google Drive» (il permesso per le cartelle c'è già, come nelle app): la scelta si apre
+    SEMPRE, con già spuntata la cartella scelta prima (anche da un altro dispositivo), così si conferma o si cambia;
+    chiudendo resta quella di prima. Poi la prima sincronizzazione; se si è cambiato posto e in quello di prima c'erano
+    già dati, prima si prendono da lì e poi si spostano nella cartella nuova."""
     imp = win.impostazioni
     scelta = None
     try:
-        gia = _in_attesa(win, "Google Drive", "Un momento…", lambda: Drive(win.accesso).leggi_scelta(APP_NAME))
-        if gia is not None:
-            imposta(imp, *gia)
-        else:
-            cartelle = _in_attesa(win, "Google Drive", "Leggo le cartelle…",
-                                  lambda: Drive(win.accesso, per_cartelle=True).cartelle())
-            scelta = _scegli(win, cartelle, "") or ("", "")
+        gia = _in_attesa(win, "Google Drive", "Un momento…",
+                         lambda: Drive(win.accesso).leggi_scelta(APP_NAME)) or ("", "")
+        imposta(imp, *gia)
+        cartelle = _in_attesa(win, "Google Drive", "Leggo le cartelle…",
+                              lambda: Drive(win.accesso, per_cartelle=True).cartelle())
+        scelta = _scegli(win, cartelle, gia[0]) or gia
     except Exception as e:  # noqa: BLE001
-        scrivi = _frase(e, "Non riesco a leggere le cartelle di Google Drive.")
-        avviso(win, scrivi + " I dati restano nello spazio nascosto: puoi scegliere la cartella dalle Impostazioni.")
+        avviso(win, _frase(e, "Non riesco a leggere le cartelle di Google Drive.") +
+               " Puoi scegliere la cartella dalle Impostazioni.")
     vecchio = win.regista.lavoro
     win.regista.cambia(None)
 
     def lavoro():
         if scelta is None:
             return win._lavoro_sync()
+        prima = cartella_attuale(imp)
         cid, nome = scelta
         d = Drive(win.accesso)
-        vecchi = bool(cid) and bool(d.elenco())
+        if cid == prima[0]:
+            d.scrivi_scelta(APP_NAME, cid, nome)
+            return win._lavoro_sync()
+        posto = Drive(win.accesso, prima[0] or None, per_cartelle=True)
+        vecchi = bool(posto.elenco())
         if vecchi:
             win._lavoro_sync()
         d.scrivi_scelta(APP_NAME, cid, nome)
@@ -118,11 +122,11 @@ def dopo_collegamento(win, frase="Google Drive collegato"):
             win._lavoro_sync()
         except Exception:
             if vecchi:
-                d.scrivi_scelta(APP_NAME, "", "")
-                imposta(imp, "", "")
+                d.scrivi_scelta(APP_NAME, *prima)
+                imposta(imp, *prima)
             raise
         if vecchi:
-            win.svuota_drive(Drive(win.accesso, None, per_cartelle=True))
+            win.svuota_drive(posto)
 
     try:
         _in_attesa(win, "Google Drive", "Prima sincronizzazione…", lavoro)
