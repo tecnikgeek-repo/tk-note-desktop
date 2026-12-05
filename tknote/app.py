@@ -627,8 +627,8 @@ class MainWindow(QMainWindow):
         if self.sicurezza.ha_pin and not chiedi_pin(self, self.sicurezza, "Collega Google Drive"):
             return
         if not conferma(self, "Collegare Google Drive?",
-                        "Note, cartelle e documenti vengono salvati nello spazio riservato a tk-note del tuo Google "
-                        "Drive e restano uguali su tutti i computer e i telefoni collegati allo stesso account. "
+                        "Note, cartelle e documenti vengono salvati in una cartella del tuo Google Drive che crei o "
+                        "scegli subito dopo, e restano uguali su tutti i computer e i telefoni collegati allo stesso account. "
                         "tk-note non vede gli altri tuoi file.\n\nAnche il testo delle note protette viene salvato "
                         "lì. Il PIN resta su questo computer: imposta un PIN anche sugli altri dispositivi.\n\n"
                         "Si apre il browser: scegli l'account e lascia spuntato il permesso su Google Drive.",
@@ -645,9 +645,7 @@ class MainWindow(QMainWindow):
             self.impostazioni.setValue("drive", True)
             if email:
                 self.impostazioni.setValue("drive_account", email)
-            self.regista.cambia(self._lavoro_sync)
-            self.regista.subito()
-            self.avvisa("Google Drive collegato")
+            cartella_drive.dopo_collegamento(self)
 
         def fallito(e):
             attesa.reject()

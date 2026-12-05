@@ -62,6 +62,81 @@ def _frase(e, cosa):
     return f"{cosa} Controlla la connessione e riprova."
 
 
+def _scegli(win, cartelle, attuale):
+    """La lista «Dove salvare i dati» (crea / cartelle / nascosta): (id, nome) oppure None se si chiude."""
+    nomi = dict(cartelle)
+    voci = [("+", "piu", "Crea una cartella nuova")] + [(cid, "cartella", nome) for cid, nome in cartelle] + \
+        [("", "lucchetto", "Nascosta, riservata alle app (non si vede in Google Drive)")]
+    v = scegli(win, "Dove salvare i dati", voci, attuale=attuale)
+    if v is None:
+        return None
+    if v == "+":
+        nome = chiedi_testo(win, "Nome della cartella nuova", APP_NAME, sotto="Si crea in «Il mio Drive».")
+        if not nome or not nome.strip():
+            return None
+        try:
+            return _in_attesa(win, "Google Drive", "Creo la cartella…",
+                              lambda: Drive(win.accesso, per_cartelle=True).crea_cartella(nome.strip()))
+        except Exception as e:  # noqa: BLE001
+            avviso(win, _frase(e, "Non sono riuscito a creare la cartella."))
+            return None
+    return v, nomi.get(v, "")
+
+
+def dopo_collegamento(win, frase="Google Drive collegato"):
+    """Subito dopo «Collega Google Drive» (il permesso per le cartelle c'è già, come nelle app): se un altro
+    dispositivo ha già scelto la cartella la si segue senza chiedere, altrimenti si fa creare o scegliere (chiudendo
+    si resta nello spazio nascosto). Poi la prima sincronizzazione; se nello spazio nascosto c'erano già dati, prima si
+    prendono da lì e poi si spostano nella cartella."""
+    imp = win.impostazioni
+    scelta = None
+    try:
+        gia = _in_attesa(win, "Google Drive", "Un momento…", lambda: Drive(win.accesso).leggi_scelta(APP_NAME))
+        if gia is not None:
+            imposta(imp, *gia)
+        else:
+            cartelle = _in_attesa(win, "Google Drive", "Leggo le cartelle…",
+                                  lambda: Drive(win.accesso, per_cartelle=True).cartelle())
+            scelta = _scegli(win, cartelle, "") or ("", "")
+    except Exception as e:  # noqa: BLE001
+        scrivi = _frase(e, "Non riesco a leggere le cartelle di Google Drive.")
+        avviso(win, scrivi + " I dati restano nello spazio nascosto: puoi scegliere la cartella dalle Impostazioni.")
+    vecchio = win.regista.lavoro
+    win.regista.cambia(None)
+
+    def lavoro():
+        if scelta is None:
+            return win._lavoro_sync()
+        cid, nome = scelta
+        d = Drive(win.accesso)
+        vecchi = bool(cid) and bool(d.elenco())
+        if vecchi:
+            win._lavoro_sync()
+        d.scrivi_scelta(APP_NAME, cid, nome)
+        imposta(imp, cid, nome)
+        try:
+            win._lavoro_sync()
+        except Exception:
+            if vecchi:
+                d.scrivi_scelta(APP_NAME, "", "")
+                imposta(imp, "", "")
+            raise
+        if vecchi:
+            win.svuota_drive(Drive(win.accesso, None, per_cartelle=True))
+
+    try:
+        _in_attesa(win, "Google Drive", "Prima sincronizzazione…", lavoro)
+        errore = None
+    except Exception as e:  # noqa: BLE001
+        errore = _frase(e, "La prima sincronizzazione non è riuscita: riprovo da solo fra poco.")
+    win.regista.cambia(vecchio or win._lavoro_sync)
+    win.regista.subito()
+    if errore:
+        avviso(win, errore)
+    else:
+        win.avvisa(f"{frase}: i dati sono nella cartella «{nome_cartella(imp)}»")
+
+
 def scegli_cartella(win):
     imp = win.impostazioni
     if win.regista.in_corso:
@@ -100,25 +175,10 @@ def scegli_cartella(win):
         avviso(win, _frase(e, "Non riesco a leggere le cartelle di Google Drive."))
         return
     attuale = cartella_attuale(imp)[0]
-    nomi = dict(cartelle)
-    voci = [("+", "piu", "Crea una cartella nuova")] + [(cid, "cartella", nome) for cid, nome in cartelle] + \
-        [("", "lucchetto", "Nascosta, riservata alle app (non si vede in Google Drive)")]
-    v = scegli(win, "Dove salvare i dati", voci, attuale=attuale)
-    if v is None:
+    s = _scegli(win, cartelle, attuale)
+    if s is None or s[0] == attuale:
         return
-    if v == "+":
-        nome = chiedi_testo(win, "Nome della cartella nuova", APP_NAME, sotto="Si crea in «Il mio Drive».")
-        if not nome or not nome.strip():
-            return
-        try:
-            v, nome = _in_attesa(win, "Google Drive", "Creo la cartella…",
-                                 lambda: Drive(win.accesso, per_cartelle=True).crea_cartella(nome.strip()))
-        except Exception as e:  # noqa: BLE001
-            avviso(win, _frase(e, "Non sono riuscito a creare la cartella."))
-            return
-        nomi[v] = nome
-    if v == attuale:
-        return
+    v, nomi = s[0], {s[0]: s[1]}
     dove = f"nella cartella «{nomi[v]}»" if v else "nello spazio nascosto delle app"
     if not conferma(win, "Spostare i dati?",
                     f"Questo computer carica tutto {dove} e poi toglie i file dal posto di prima. Gli altri telefoni e "
