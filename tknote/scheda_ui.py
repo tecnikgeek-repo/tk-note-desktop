@@ -1,0 +1,586 @@
+"""Scheda lavori dentro una nota: testata del settore, righe con quantità e prezzo, totale, note; stampa, PDF nella
+cartella del cliente, invio e conto da incassare. Più la scelta del settore e il modulo dei campi.
+Gemello di lib/schermate/scheda.dart del telefono."""
+import html
+import os
+import re
+import tempfile
+import time
+from urllib.parse import quote
+
+from PySide6.QtCore import QDate, QMarginsF, QSize, Qt
+from PySide6.QtGui import QPageLayout, QPageSize, QTextDocument
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QVBoxLayout,
+                               QWidget)
+
+from tknote import ACCENTO_SCURO
+from tknote.comuni import apri_url, copia_testo, svuota
+from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
+from tknote.grafica import GRIGIO_500, NAVY, ROSSO, LayoutFluido, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
+from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, tutti_i_modelli
+
+
+# ── settori ──
+
+def modelli(imp):
+    return tutti_i_modelli(Modello.leggi(imp.value("modelli_personali", "[]")))
+
+
+def modello_scelto(imp):
+    id_ = imp.value("settore", "") or ""
+    if not id_:
+        return None
+    l = modelli(imp)
+    return next((m for m in l if m.id == id_), l[0])
+
+
+def salva_modello(imp, m):
+    l = [x for x in Modello.leggi(imp.value("modelli_personali", "[]")) if x.id != m.id] + [m]
+    imp.setValue("modelli_personali", Modello.scrivi(l))
+
+
+def togli_modello(imp, id_):
+    l = [x for x in Modello.leggi(imp.value("modelli_personali", "[]")) if x.id != id_]
+    imp.setValue("modelli_personali", Modello.scrivi(l))
+
+
+def scegli_settore(ctx, primo_avvio=False):
+    """«Di cosa ti occupi?»: il settore dà i campi già pronti alle schede lavori. None = chiusa senza scegliere."""
+    imp = ctx.impostazioni
+    l = modelli(imp)
+    d = TkDialog(ctx.finestra, 520)
+    d.testa(None, "Di cosa ti occupi?", "Le schede lavori nascono con i campi giusti per il tuo lavoro (per l'officina:"
+                                        " targa, km, ricambi). Puoi cambiarli e aggiungerne quando vuoi.")
+    lista = QListWidget()
+    lista.setObjectName("settori")
+    lista.setMinimumHeight(380)
+    lista.setStyleSheet("QListWidget#settori { background:transparent; border:none; color:#e2e8f0; font-size:14px; }"
+                        " QListWidget#settori::item { padding:8px 6px; border-radius:8px; }"
+                        " QListWidget#settori::item:hover { background:rgba(255,255,255,.08); }"
+                        " QListWidget#settori::item:selected { background:rgba(234,88,12,.35); color:#fff; }")
+    attuale = imp.value("settore", "")
+    for m in l:
+        it = QListWidgetItem(f"{m.settore}\n{' · '.join([m.nome_scheda] + m.campi)}")
+        it.setData(Qt.ItemDataRole.UserRole, m.id)
+        it.setIcon(ic("attrezzi", "#fdba74" if m.id == attuale else "#cbd5e1", 18))
+        lista.addItem(it)
+        if m.id == attuale:
+            lista.setCurrentItem(it)
+    it = QListWidgetItem("Il mio settore non c'è: lo creo io")
+    it.setData(Qt.ItemDataRole.UserRole, "+")
+    it.setIcon(ic("piu", "#fdba74", 18))
+    lista.addItem(it)
+    d.corpo.addWidget(lista)
+    esito = {"v": None}
+
+    def scelto(item=None):
+        item = item or lista.currentItem()
+        if item is None:
+            return
+        esito["v"] = item.data(Qt.ItemDataRole.UserRole)
+        d.accept()
+    lista.itemDoubleClicked.connect(scelto)
+    voci = [("Salta (scheda generica)", "ghost", lambda: (esito.__setitem__("v", "generico"), d.accept()))] \
+        if primo_avvio else [("Annulla", "ghost", d.reject)]
+    d.pulsanti(voci + [("Scegli", "accento", lambda: scelto())])
+    d.exec()
+    v = esito["v"]
+    if v is None:
+        return None
+    if v == "+":
+        nuovo = Modello(f"mio-{int(time.time() * 1000)}", "", "Scheda lavori", ["Oggetto"], ["Descrizione"])
+        m = finestra_modello(ctx, nuovo, nuovo=True)
+        if m is None:
+            return None
+        imp.setValue("settore", m.id)
+        return m
+    imp.setValue("settore", v)
+    return modello_scelto(imp)
+
+
+def modello_per_nuova(ctx):
+    """Il modello per una scheda nuova: quello del settore scelto, chiedendolo la prima volta."""
+    return modello_scelto(ctx.impostazioni) or scegli_settore(ctx)
+
+
+_VIETATI = re.compile(r"[:|•\n]")
+
+
+def _nome_pulito(t):
+    return _VIETATI.sub(" ", t or "").strip()
+
+
+def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
+    """Nome della scheda, campi in alto, colonne delle righe, nome della quantità. Modello nuovo o None.
+    per_scheda: si cambia la scheda aperta, con la casella per usarlo anche per le prossime."""
+    m = m.copia()
+    d = TkDialog(ctx.finestra, 560)
+    d.testa(None, "Nuovo settore" if nuovo else ("Campi della scheda" if per_scheda else "Campi del settore"),
+            "Doppio clic su un nome per cambiarlo.")
+    e_settore = QLineEdit(m.settore)
+    e_settore.setPlaceholderText("Settore (es. Officina, Edilizia)")
+    if not per_scheda:
+        d.corpo.addWidget(e_settore)
+    e_scheda = QLineEdit(m.nome_scheda)
+    e_scheda.setPlaceholderText("Nome della scheda (es. Manutenzione auto)")
+    d.corpo.addWidget(e_scheda)
+
+    def elenco(titolo, voci, aggiungi):
+        t = QLabel(titolo)
+        t.setStyleSheet("color:#fdba74; font-size:12px; font-weight:800; letter-spacing:1px;")
+        d.corpo.addWidget(t)
+        riga = QHBoxLayout()
+        l = QListWidget()
+        l.setFixedHeight(130)
+        l.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        l.setStyleSheet("QListWidget { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);"
+                        " border-radius:10px; color:#f1f5f9; font-size:14px; padding:4px; }"
+                        " QListWidget::item { padding:4px; }"
+                        " QListWidget::item:selected { background:rgba(234,88,12,.35); }")
+        for v in voci:
+            it = QListWidgetItem(v)
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
+            l.addItem(it)
+        riga.addWidget(l, 1)
+        col = QVBoxLayout()
+        col.setSpacing(6)
+
+        def piu():
+            it = QListWidgetItem(aggiungi)
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
+            l.addItem(it)
+            l.setCurrentItem(it)
+            l.editItem(it)
+
+        def su():
+            r = l.currentRow()
+            if r > 0:
+                l.insertItem(r - 1, l.takeItem(r))
+                l.setCurrentRow(r - 1)
+
+        def togli():
+            r = l.currentRow()
+            if r >= 0:
+                l.takeItem(r)
+        for testo, f in (("Aggiungi", piu), ("Più su", su), ("Togli", togli)):
+            b = QPushButton(testo)
+            b.setObjectName("ghost")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(f)
+            col.addWidget(b)
+        col.addStretch(1)
+        riga.addLayout(col)
+        d.corpo.addLayout(riga)
+        return l
+
+    l_campi = elenco("CAMPI IN ALTO (targa, km, indirizzo…)", m.campi, "Campo nuovo")
+    l_colonne = elenco("COLONNE DELLE RIGHE (prima di quantità e prezzo)", m.colonne, "Colonna nuova")
+    e_quantita = QLineEdit(m.quantita)
+    e_quantita.setPlaceholderText("Come si chiama la quantità (Quantità, Ore, Mq, Giorni…)")
+    d.corpo.addWidget(e_quantita)
+    anche = QCheckBox("Usali anche per le prossime schede")
+    anche.setStyleSheet("color:#e2e8f0; font-weight:700;")
+    if per_scheda:
+        d.corpo.addWidget(anche)
+    esito = {"v": None}
+
+    def nomi(l):
+        out = []
+        for i in range(l.count()):
+            t = _nome_pulito(l.item(i).text())
+            if t and t not in out:
+                out.append(t)
+        return out
+
+    def salva():
+        m.nome_scheda = _nome_pulito(e_scheda.text()) or "Scheda lavori"
+        m.settore = e_settore.text().strip() or m.nome_scheda
+        m.quantita = _nome_pulito(e_quantita.text()) or "Quantità"
+        m.campi = nomi(l_campi)
+        m.colonne = nomi(l_colonne) or ["Descrizione"]
+        if not per_scheda or anche.isChecked():
+            salva_modello(ctx.impostazioni, m)
+        esito["v"] = m
+        d.accept()
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.exec()
+    return esito["v"]
+
+
+# ── stampa e PDF ──
+
+def html_scheda(s, cliente="", contatti=()):
+    e = html.escape
+    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>",
+         "<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
+         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.nome)}</div>",
+         f"<div style='font-size:10.5pt;'>Data: {giorno_scritto(s.data)}</div></td>"]
+    if cliente.strip():
+        p.append("<td valign='top' align='right'><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
+                 f"CLIENTE</div><div style='font-size:12pt; font-weight:bold;'>{e(cliente.strip())}</div>")
+        p += [f"<div style='font-size:9pt;'>{e(c.strip())}</div>" for c in contatti if c and c.strip()]
+        p.append("</td>")
+    p.append("</tr></table><hr style='border:0; height:2px; background:#ea580c; color:#ea580c;'>")
+    campi = [c for c in s.campi if c.valore.strip()]
+    if campi:
+        p.append("<table cellspacing='0' cellpadding='4'><tr>")
+        p += [f"<td style='padding-right:18px'><div style='font-size:7pt; color:#64748b; font-weight:bold;'>"
+              f"{e(c.nome.upper())}</div><div style='font-size:11pt; font-weight:bold;'>{e(c.valore.strip())}</div></td>"
+              for c in campi]
+        p.append("</tr></table><br>")
+    p.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
+             "<tr style='background:#f1f5f9; font-weight:bold;'>")
+    p += [f"<td>{e(c)}</td>" for c in s.colonne]
+    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>",
+          "<td align='right'>Importo</td></tr>"]
+    from tknote.scheda import numero_scritto
+    for r in s.righe:
+        if r.vuota:
+            continue
+        p.append("<tr>" + "".join(f"<td style='border-bottom:1px solid #cbd5e1'>{e(r.testi[k] if k < len(r.testi) else '')}"
+                                  "</td>" for k in range(len(s.colonne))))
+        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_scritto(r.quante)}</td>",
+              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{euro(r.prezzo)}</td>",
+              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{euro(r.importo)}</td></tr>"]
+    p.append("</table><br><table width='100%'><tr><td align='right'>"
+             f"<span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
+             f"&nbsp; Totale &nbsp;{euro(s.totale)} &nbsp;</span></td></tr></table>")
+    if s.note.strip():
+        p.append("<br><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>NOTE</div>"
+                 f"<div style='font-size:10pt;'>{e(s.note.strip()).replace(chr(10), '<br>')}</div>")
+    p.append("</body></html>")
+    return "".join(p)
+
+
+def _documento(s, cliente, contatti):
+    doc = QTextDocument()
+    doc.setDocumentMargin(0)
+    doc.setHtml(html_scheda(s, cliente, contatti))
+    return doc
+
+
+def _a4(printer):
+    printer.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait,
+                                      QMarginsF(14, 14, 14, 14), QPageLayout.Unit.Millimeter))
+
+
+def pdf_scheda(s, percorso, cliente="", contatti=()):
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setOutputFileName(percorso)
+    printer.setDocName(s.nome)
+    _a4(printer)
+    _documento(s, cliente, contatti).print_(printer)
+
+
+# ── pannello ──
+
+def _titoletto(t):
+    l = QLabel(t.upper())
+    l.setStyleSheet(f"color:{GRIGIO_500}; font-size:11px; font-weight:800; letter-spacing:1px; background:transparent;")
+    return l
+
+
+class PannelloScheda(QWidget):
+    def __init__(self, ctx, scheda, nota, colore, cambiato):
+        """cambiato(): la scheda è cambiata (si salva)."""
+        super().__init__()
+        self.ctx, self.s, self.nota, self.colore, self.cambiato = ctx, scheda, nota, colore, cambiato
+        self.setObjectName("pannelloscheda")
+        self.setStyleSheet("QWidget#pannelloscheda { background:transparent; }")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 4, 0, 4)
+        v.setSpacing(12)
+
+        self.testata = QFrame(objectName="cardfissa")
+        self.l_testata = QVBoxLayout(self.testata)
+        self.l_testata.setContentsMargins(16, 12, 16, 14)
+        self.l_testata.setSpacing(8)
+        v.addWidget(self.testata)
+
+        testa = QHBoxLayout()
+        testa.addWidget(_titoletto("Righe"))
+        testa.addStretch(1)
+        self.l_quante = _titoletto("0")
+        testa.addWidget(self.l_quante)
+        v.addLayout(testa)
+        self.righe_f = QFrame(objectName="cardfissa")
+        self.griglia = QGridLayout(self.righe_f)
+        self.griglia.setContentsMargins(14, 10, 10, 10)
+        self.griglia.setHorizontalSpacing(8)
+        self.griglia.setVerticalSpacing(6)
+        v.addWidget(self.righe_f)
+
+        tot = QFrame(objectName="cardfissa")
+        h = QHBoxLayout(tot)
+        h.setContentsMargins(18, 12, 18, 12)
+        h.addWidget(pulsante("Aggiungi una riga", self._aggiungi_riga, "piu"))
+        h.addStretch(1)
+        h.addWidget(_titoletto("Totale"))
+        self.l_totale = QLabel()
+        self.l_totale.setStyleSheet(f"color:{NAVY}; font-size:28px; font-weight:900; background:transparent;")
+        h.addWidget(self.l_totale)
+        v.addWidget(tot)
+
+        nf = QFrame(objectName="cardfissa")
+        nv = QVBoxLayout(nf)
+        nv.setContentsMargins(16, 12, 16, 12)
+        nv.addWidget(_titoletto("Note (garanzia, prossimo controllo…)"))
+        self.e_note = QPlainTextEdit(scheda.note)
+        self.e_note.setFixedHeight(80)
+        self.e_note.textChanged.connect(self._note)
+        nv.addWidget(self.e_note)
+        v.addWidget(nf)
+
+        # vanno a capo se la finestra è stretta: mai la scheda più larga della finestra
+        bw = QWidget()
+        bw.setStyleSheet("background:transparent;")
+        bottoni = LayoutFluido(bw, 10)
+        bottoni.addWidget(pulsante("Manda al cliente", self.manda, "posta", "accento", "#ffffff"))
+        bottoni.addWidget(pulsante("Stampa", self.stampa, "stampa"))
+        bottoni.addWidget(pulsante("Salva il PDF nella cartella", self.salva_pdf, "pdf"))
+        bottoni.addWidget(pulsante("Crea il conto da incassare", self.crea_conto, "spunta"))
+        v.addWidget(bw)
+        v.addStretch(1)
+        self._costruisci()
+
+    # ── disegno ──
+    def _costruisci(self):
+        s = self.s
+        svuota(self.l_testata)
+        riga = QHBoxLayout()
+        t = QLabel(s.nome.upper())
+        t.setStyleSheet(f"color:{self.colore}; font-size:12px; font-weight:900; letter-spacing:1px; background:transparent;")
+        riga.addWidget(t)
+        riga.addStretch(1)
+        riga.addWidget(pulsante("Campi", self.cambia_campi, "modifica"))
+        self.l_testata.addLayout(riga)
+        g = QGridLayout()
+        g.setHorizontalSpacing(12)
+        g.setVerticalSpacing(4)
+        data = QDateEdit(QDate(s.data.year, s.data.month, s.data.day))
+        data.setCalendarPopup(True)
+        data.setDisplayFormat("dd/MM/yyyy")
+        data.setMinimumHeight(38)
+        data.setStyleSheet("QDateEdit { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0 10px;"
+                           f" color:{NAVY}; font-weight:700; }}"
+                           " QDateEdit::drop-down { border:none; width:26px; }")
+        data.dateChanged.connect(self._data)
+        voci = [("Data del lavoro", data)]
+        for c in s.campi:
+            e = QLineEdit(c.valore)
+            e.textEdited.connect(lambda t, x=c: self._campo(x, t))
+            voci.append((c.nome, e))
+        for i, (nome, w) in enumerate(voci):
+            r, k = divmod(i, 3)
+            g.addWidget(_titoletto(nome), r * 2, k)
+            g.addWidget(w, r * 2 + 1, k)
+        for k in range(3):
+            g.setColumnStretch(k, 1)
+        self.l_testata.addLayout(g)
+        self._costruisci_righe()
+
+    def _costruisci_righe(self):
+        s = self.s
+        svuota(self.griglia)
+        intest = s.colonne + [s.nome_quantita, "Prezzo €", "Importo"]
+        for k, nome in enumerate(intest):
+            l = _titoletto(nome)
+            if k >= len(s.colonne):
+                l.setAlignment(Qt.AlignmentFlag.AlignRight)
+            self.griglia.addWidget(l, 0, k)
+        self.importi = []
+        for i, r in enumerate(s.righe, start=1):
+            for k in range(len(s.colonne)):
+                e = QLineEdit(r.testi[k] if k < len(r.testi) else "")
+                e.textEdited.connect(lambda t, x=r, kk=k: self._testo(x, kk, t))
+                self.griglia.addWidget(e, i, k)
+            q = QLineEdit(r.quantita)
+            q.setFixedWidth(70)
+            q.setAlignment(Qt.AlignmentFlag.AlignRight)
+            q.textEdited.connect(lambda t, x=r: self._quantita(x, t))
+            self.griglia.addWidget(q, i, len(s.colonne))
+            p = QLineEdit(importo_nel_campo(r.prezzo))
+            p.setFixedWidth(96)
+            p.setAlignment(Qt.AlignmentFlag.AlignRight)
+            p.setPlaceholderText("0,00")
+            p.textEdited.connect(lambda t, x=r, w=p: self._prezzo(x, t, w))
+            self.griglia.addWidget(p, i, len(s.colonne) + 1)
+            imp = QLabel()
+            imp.setMinimumWidth(84)
+            imp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            imp.setStyleSheet(f"color:{NAVY}; font-weight:800; background:transparent;")
+            self.importi.append((r, imp))
+            self.griglia.addWidget(imp, i, len(s.colonne) + 2)
+            self.griglia.addWidget(mini("chiudi", "Togli la riga", lambda _=False, x=r: self._togli(x), "#94a3b8"),
+                                   i, len(s.colonne) + 3)
+        for k in range(len(s.colonne)):
+            self.griglia.setColumnStretch(k, 3 if s.colonne[k].lower().startswith(("desc", "lavoraz", "prodott", "serviz"))
+                                          or len(s.colonne) == 1 else 1)
+        self._ridisegna()
+
+    def _ridisegna(self):
+        for r, l in self.importi:
+            l.setText(euro(r.importo))
+        self.l_totale.setText(euro(self.s.totale))
+        self.l_quante.setText(str(sum(1 for r in self.s.righe if not r.vuota)))
+
+    # ── campi ──
+    def _data(self, q):
+        self.s.data = q.toPython()
+        self.cambiato()
+
+    def _campo(self, c, t):
+        c.valore = t
+        self.cambiato()
+
+    def _testo(self, r, k, t):
+        while len(r.testi) < len(self.s.colonne):
+            r.testi.append("")
+        r.testi[k] = t
+        self.cambiato()
+        self._ridisegna()
+
+    def _quantita(self, r, t):
+        r.quantita = t.strip() or "1"
+        self.cambiato()
+        self._ridisegna()
+
+    def _prezzo(self, r, t, w):
+        x = 0 if not t.strip() else centesimi_da(t)
+        w.setStyleSheet(f"border-color:{ROSSO};" if x is None else "")
+        w.setToolTip("Solo il prezzo, es. 12,50" if x is None else "")
+        if x is not None:
+            r.prezzo = x
+            self.cambiato()
+        self._ridisegna()
+
+    def _note(self):
+        self.s.note = self.e_note.toPlainText()
+        self.cambiato()
+
+    def _aggiungi_riga(self):
+        self.s.righe.append(RigaScheda([""] * len(self.s.colonne)))
+        self.cambiato()
+        self._costruisci_righe()
+
+    def _togli(self, r):
+        if not r.vuota and not conferma(self.ctx.finestra, "Togliere questa riga?",
+                                        " — ".join(t for t in r.testi if t.strip()), "Togli"):
+            return
+        self.s.righe.remove(r)
+        if not self.s.righe:
+            self.s.righe.append(RigaScheda([""] * len(self.s.colonne)))
+        self.cambiato()
+        self._costruisci_righe()
+
+    def cambia_campi(self):
+        s, imp = self.s, self.ctx.impostazioni
+        scelto = modello_scelto(imp)
+        base = Modello(scelto.id if scelto else "generico", scelto.settore if scelto else "Generico", s.nome,
+                       [c.nome for c in s.campi], s.colonne, s.nome_quantita, scelto.icona if scelto else "lavoro")
+        m = finestra_modello(self.ctx, base, per_scheda=True)
+        if m is None:
+            return
+        # i valori seguono il loro campo per nome; quelli dei campi tolti restano nelle note, mai persi
+        vecchi = {c.nome: c.valore for c in s.campi}
+        persi = [f"{c.nome}: {c.valore.strip()}" for c in s.campi if c.nome not in m.campi and c.valore.strip()]
+        for r in s.righe:
+            r.testi = [r.testi[s.colonne.index(n)] if n in s.colonne and s.colonne.index(n) < len(r.testi) else ""
+                       for n in m.colonne]
+        s.nome, s.colonne, s.nome_quantita = m.nome_scheda, list(m.colonne), m.quantita
+        s.campi = [Campo(n, vecchi.get(n, "")) for n in m.campi]
+        if persi:
+            s.note = "\n".join(x for x in [s.note.strip()] + persi if x)
+            self.e_note.blockSignals(True)
+            self.e_note.setPlainText(s.note)
+            self.e_note.blockSignals(False)
+        self.cambiato()
+        self._costruisci()
+
+    # ── azioni ──
+    def _cartella(self):
+        return self.ctx.archivio.cartella(self.nota.cartella) if self.nota.cartella else None
+
+    def _cliente(self):
+        c = self._cartella()
+        return (c.nome if c else "", [c.telefono, c.email, c.indirizzo] if c else [])
+
+    def _nome_file(self):
+        s = self.s
+        pezzi = [p for p in (s.nome, s.oggetto, giorno_scritto(s.data).replace("/", "-")) if p.strip()]
+        return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', " ", " ".join(pezzi))).strip() + ".pdf"
+
+    def stampa(self):
+        try:
+            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+            printer.setDocName(self.s.nome)
+            _a4(printer)
+            dlg = QPrintDialog(printer, self.ctx.finestra)
+            dlg.setWindowTitle(f"Stampa «{self.s.nome}»")
+            if dlg.exec() != QPrintDialog.DialogCode.Accepted:
+                return
+            nome, contatti = self._cliente()
+            _documento(self.s, nome, contatti).print_(printer)
+            self.ctx.avvisa("Mandata alla stampante")
+        except Exception:  # noqa: BLE001
+            avviso(self.ctx.finestra, "Non sono riuscito a stampare la scheda. Riprova.")
+
+    def salva_pdf(self):
+        c = self._cartella()
+        if c is None:
+            avviso(self.ctx.finestra, "Questa scheda non è nella cartella di un cliente: spostala in una cartella e "
+                                      "riprova.")
+            return
+        try:
+            nome, contatti = self._cliente()
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, self._nome_file())
+                pdf_scheda(self.s, f, nome, contatti)
+                self.ctx.archivio.aggiungi_documento(c.id, self._nome_file(), f)
+            self.ctx.avvisa(f"PDF salvato nella cartella di {c.nome}")
+        except Exception:  # noqa: BLE001
+            avviso(self.ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
+
+    def manda(self):
+        nome, _ = self._cliente()
+        t = self.s.riepilogo(nome)
+        k = scegli(self.ctx.finestra, "Manda la scheda al cliente", [
+            ("whatsapp", "telefono", "Con WhatsApp (testo)"),
+            ("email", "posta", "Per email (testo)"),
+            ("copia", "copia", "Copia il testo"),
+            ("pdf", "pdf", "Salva il PDF nella cartella, da allegare"),
+        ])
+        if k == "whatsapp":
+            apri_url("https://api.whatsapp.com/send?text=" + quote(t))
+        elif k == "email":
+            apri_url(f"mailto:?subject={quote(self.s.nome)}&body={quote(t.replace('*', ''))}")
+        elif k == "copia":
+            copia_testo(t)
+            self.ctx.avvisa("Scheda copiata: incollala nel messaggio")
+        elif k == "pdf":
+            self.salva_pdf()
+
+    def crea_conto(self):
+        s, a = self.s, self.ctx.archivio
+        if s.totale <= 0:
+            avviso(self.ctx.finestra, "Prima scrivi i prezzi: il conto parte dal totale della scheda.")
+            return
+        from tknote.dati import Nota
+        titolo = " ".join(p for p in (s.nome, s.oggetto, f"del {giorno_scritto(s.data)}") if p.strip())
+        gia = next((n for n in a.note_in(self.nota.cartella) if n.conto and n.titolo.strip() == titolo), None) \
+            if self.nota.cartella else None
+        if gia is not None:
+            if not conferma(self.ctx.finestra, "C'è già il conto di questa scheda",
+                            f"Aggiorno l'importo a {euro(s.totale)}?", "Aggiorna"):
+                return
+            c = Conto.da_testo(gia.testo)
+            c.importo = s.totale
+            gia.testo = c.testo
+            a.salva_nota(gia)
+        else:
+            a.salva_nota(Nota(conto=True, cartella=self.nota.cartella, titolo=titolo, colore=self.nota.colore,
+                              testo=Conto(importo=s.totale).testo))
+        self.ctx.avvisa(f"Conto da incassare di {euro(s.totale)} {'aggiornato' if gia else 'creato'} nella cartella")

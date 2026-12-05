@@ -367,6 +367,12 @@ class CardNota(Cliccabile):
         n = self.n
         if n.protetta:
             return "Contenuto protetto dal PIN"
+        if n.scheda:
+            from tknote.conto import euro, giorno_scritto
+            from tknote.scheda import Scheda
+            s = Scheda.da_testo(n.testo)
+            prima = " · ".join(x for x in ((s.nome if n.titolo.strip() else ""), s.oggetto, giorno_scritto(s.data)) if x)
+            return prima + (f"\nTotale {euro(s.totale)}" if s.totale else "")
         if n.conto:
             from tknote.conto import Conto, euro
             c = Conto.da_testo(n.testo)
@@ -541,7 +547,15 @@ def azioni_nota(ctx, parent, n, pos=None):
         from tknote.conto_ui import manda_riepilogo
         manda_riepilogo(ctx, Conto.da_testo(n.testo), n.titolo)
 
-    _menu(parent, ([("posta", "Manda il riepilogo al cliente", riepilogo)] if n.conto else []) + [
+    def manda_scheda():
+        if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
+            return
+        from tknote.scheda import Scheda
+        from tknote.scheda_ui import PannelloScheda
+        PannelloScheda(ctx, Scheda.da_testo(n.testo), n, "#ea580c", lambda: None).manda()
+
+    _menu(parent, ([("posta", "Manda il riepilogo al cliente", riepilogo)] if n.conto else []) +
+          ([("posta", "Manda al cliente", manda_scheda)] if n.scheda else []) + [
         ("spunta", "Segna da fare" if n.fatta else "Segna come fatta", fatta),
         ("sposta", "Sposta in una cartella", sposta),
         ("lucchetto-aperto" if n.protetta else "lucchetto",

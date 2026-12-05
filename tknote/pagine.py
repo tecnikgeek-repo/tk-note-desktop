@@ -165,6 +165,7 @@ class PaginaCartella(Pagina):
         _menu(self, [
             ("nota", "Nota", lambda: ctx.nuova_nota(False, self.cid)),
             ("lista", "Lista", lambda: ctx.nuova_nota(True, self.cid)),
+            ("attrezzi", f"{_nome_scheda(ctx)} (righe, totale, PDF)", lambda: ctx.nuova_scheda(self.cid)),
             ("spunta", "Conto da incassare (fattura e pagamenti)", lambda: ctx.nuova_nota(False, self.cid, conto=True)),
             ("cartella", "Sottocartella", lambda: nuova_cartella(ctx, self.cid)),
             ("tabella", "Nuovo foglio Excel da compilare", lambda: nuovo_foglio(ctx, self.cid)),
@@ -476,6 +477,12 @@ class PaginaCestino(Pagina):
 
 # ───────────────────────── Impostazioni ─────────────────────────
 
+def _nome_scheda(ctx):
+    from tknote.scheda_ui import modello_scelto
+    m = modello_scelto(ctx.impostazioni)
+    return m.nome_scheda if m else "Scheda lavori"
+
+
 class PaginaImpostazioni(Pagina):
     def __init__(self, ctx):
         super().__init__(ctx, "Impostazioni")
@@ -561,6 +568,19 @@ class PaginaImpostazioni(Pagina):
         colore.setCurrentIndex(int(imp.value("colore_nuove", 2)))
         colore.currentIndexChanged.connect(lambda: imp.setValue("colore_nuove", colore.currentData()))
         self._voce(lay, "colore", "Colore delle note nuove", None, destra=colore)
+        # Schede lavori
+        from tknote.scheda import MODELLI_PRONTI, Modello
+        from tknote.scheda_ui import modello_scelto
+        lay = self._card("Schede lavori")
+        m = modello_scelto(imp)
+        self._voce(lay, "attrezzi", f"Settore: {m.settore if m else 'da scegliere'}",
+                   "I campi già pronti per le schede nuove", self._settore)
+        self._voce(lay, "modifica", "Campi del settore", " · ".join([m.nome_scheda] + m.campi) if m else None,
+                   self._campi_settore)
+        if m and any(x.id == m.id for x in Modello.leggi(imp.value("modelli_personali", "[]"))):
+            pronto = any(p.id == m.id for p in MODELLI_PRONTI)
+            self._voce(lay, "ripristina", "Rimetti i campi di serie" if pronto else "Elimina questo settore", None,
+                       self._togli_settore, colore="#64748b")
         # Sicurezza
         lay = self._card("Sicurezza")
         self._voce(lay, "pin", "Cambia PIN" if sic.ha_pin else "Imposta un PIN", "Serve per proteggere le note",
@@ -579,6 +599,32 @@ class PaginaImpostazioni(Pagina):
                                                            "fatta qui o sul telefono.", self._ripristina)
 
     # ── azioni ──
+    def _settore(self):
+        from tknote.scheda_ui import scegli_settore
+        scegli_settore(self.ctx)
+        self.aggiorna()
+
+    def _campi_settore(self):
+        from tknote.scheda_ui import finestra_modello, modello_scelto, scegli_settore
+        m = modello_scelto(self.ctx.impostazioni) or scegli_settore(self.ctx)
+        if m is not None:
+            finestra_modello(self.ctx, m)
+        self.aggiorna()
+
+    def _togli_settore(self):
+        from tknote.scheda import MODELLI_PRONTI
+        from tknote.scheda_ui import modello_scelto, togli_modello
+        imp = self.ctx.impostazioni
+        m = modello_scelto(imp)
+        pronto = any(p.id == m.id for p in MODELLI_PRONTI)
+        if not conferma(self.ctx.finestra, "Rimettere i campi di serie?" if pronto else "Eliminare questo settore?",
+                        "Le schede già fatte restano come sono.", "Rimetti" if pronto else "Elimina"):
+            return
+        togli_modello(imp, m.id)
+        if not pronto:
+            imp.setValue("settore", "generico")
+        self.aggiorna()
+
     def _imposta_pin(self):
         sic = self.ctx.sicurezza
         if sic.ha_pin and not chiedi_pin(self.ctx.finestra, sic, "Cambia PIN"):

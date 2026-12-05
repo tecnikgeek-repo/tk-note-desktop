@@ -1,0 +1,27 @@
+Manutenzione auto
+Data: 05/12/2026
+Targa: AB123CD
+Modello: 
+Km: 125.000
+
+Righe: Codice | Descrizione | Quantità | Prezzo
+• 0451103 | Filtro olio | 1 | 12,50 € → 12,50 €
+•  | Olio 5W30 / sintetico | 4,5 | 9,00 € → 40,50 €
+
+Totale: 53,00 €
+
+Note:
+Prossimo tagliando a 140.000 km
+=====
+*Manutenzione auto*
+Mario Rossi
+Data: 05/12/2026
+Targa: AB123CD
+Km: 125.000
+
+• 0451103 — Filtro olio: 12,50 €
+• Olio 5W30 | sintetico: 4,5 × 9,00 € = 40,50 €
+
+*Totale: 53,00 €*
+
+Prossimo tagliando a 140.000 km

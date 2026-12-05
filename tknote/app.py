@@ -505,6 +505,17 @@ class MainWindow(QMainWindow):
             n.testo = Conto().testo
         self._apri(EditorNota(self, n))
 
+    def nuova_scheda(self, cartella=None):
+        """Scheda lavori col settore scelto (chiesto la prima volta)."""
+        from tknote.scheda import Scheda
+        from tknote.scheda_ui import modello_per_nuova
+        m = modello_per_nuova(self)
+        if m is None:
+            return
+        n = Nota(cartella=cartella, colore=int(self.impostazioni.value("colore_nuove", 2)), scheda=True)
+        n.testo = Scheda.da_modello(m).testo
+        self._apri(EditorNota(self, n))
+
     def apri_cartella(self, c):
         self._apri(PaginaCartella(self, c))
 
@@ -1000,6 +1011,10 @@ def main():
         if not impostazioni.value("welcome_ok", False):
             pro.benvenuto(win, BENVENUTO_RIGHE)
             impostazioni.setValue("welcome_ok", True)
+            # al primo avvio: il settore, così le schede lavori nascono con i campi giusti (si può saltare)
+            if not impostazioni.value("settore", ""):
+                from tknote.scheda_ui import scegli_settore
+                scegli_settore(win, primo_avvio=True)
         win.avvia_sincronizzazione()
         win.check_updates(False)
         pro.invito(win)

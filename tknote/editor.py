@@ -127,7 +127,7 @@ class EditorNota(Pagina):
         fv.setSpacing(6)
         self.titolo = QLineEdit(n.titolo)
         self.titolo.setObjectName("titolonota")
-        self.titolo.setPlaceholderText("Cliente o descrizione" if n.conto else "Titolo")
+        self.titolo.setPlaceholderText("Cliente o descrizione" if n.conto else ("Titolo (facoltativo)" if n.scheda else "Titolo"))
         self.titolo.textEdited.connect(lambda _: self.modificato())
         self.titolo.returnPressed.connect(self._dopo_titolo)
         fv.addWidget(self.titolo)
@@ -154,8 +154,20 @@ class EditorNota(Pagina):
 
     def _costruisci_zona(self):
         svuota(self.zona)
-        self.voci, self.testo, self.conto = [], None, None
-        if self.n.conto:
+        self.voci, self.testo, self.conto, self.scheda = [], None, None, None
+        if self.n.scheda:
+            from tknote.scheda import Scheda
+            from tknote.scheda_ui import PannelloScheda
+            self.scheda = Scheda.da_testo(self.n.testo)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background:transparent; }")
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.pannello = PannelloScheda(self.ctx, self.scheda, self.n, colore_nota(self.n.colore)[2], self.modificato)
+            scroll.setWidget(self.pannello)
+            self.zona.addWidget(scroll, 1)
+        elif self.n.conto:
             from tknote.conto_ui import PannelloConto
             self.conto = Conto.da_testo(self.n.testo)
             scroll = QScrollArea()
@@ -253,7 +265,9 @@ class EditorNota(Pagina):
     def _leggi(self):
         n = self.n
         n.titolo = self.titolo.text()
-        if n.conto and self.conto is not None:
+        if n.scheda and self.scheda is not None:
+            n.testo = self.scheda.testo
+        elif n.conto and self.conto is not None:
             n.testo = self.conto.testo
         elif n.lista:
             n.righe = [v.riga for v in self.voci]
@@ -301,7 +315,8 @@ class EditorNota(Pagina):
         n, a = self.n, self.ctx.archivio
         _, fondo, striscia = colore_nota(n.colore)
         self.foglio.colori(fondo, striscia)
-        tipo = "Conto da incassare" if n.conto else ("Lista" if n.lista else "Nota")
+        tipo = (self.scheda.nome if self.scheda else "Scheda lavori") if n.scheda else \
+            ("Conto da incassare" if n.conto else ("Lista" if n.lista else "Nota"))
         self.l_titolo.setText(tipo + ("  ·  fatta" if n.fatta else ""))
         dove = a.nome_percorso(n.cartella) if n.cartella else "Note"
         self.l_sotto.setText(dove + ("  ·  nell'archivio" if n.archiviata else ""))
@@ -383,7 +398,11 @@ class EditorNota(Pagina):
         voci = [("spunta", "Segna da fare" if n.fatta else "Segna come fatta", self._fatta),
                 ("sposta", "Sposta in una cartella", self._sposta),
                 ("copia", "Copia il testo", self._copia)]
-        if n.conto:
+        if n.scheda:
+            voci[0:0] = [("posta", "Manda al cliente", lambda: self.pannello.manda()),
+                         ("stampa", "Stampa", lambda: self.pannello.stampa()),
+                         ("pdf", "Salva il PDF nella cartella", lambda: self.pannello.salva_pdf())]
+        elif n.conto:
             voci.insert(0, ("posta", "Manda il riepilogo al cliente", lambda: self.pannello._manda()))
         elif n.lista:
             voci.append(("nota", "Trasforma in nota di testo", self._trasforma))
