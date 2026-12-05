@@ -335,23 +335,31 @@ def riquadro_arrivo(ctx):
     return w
 
 
-def righe_in_coppia(ctx):
-    """Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca.
-    [(titolo, testo)] e se mostrare «Scaricala»."""
-    from tknote.dati import data_breve
+def card_in_coppia(ctx):
+    """Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca
+    (la stessa card di tk-clienti, con i nomi scambiati)."""
+    from tknote.dati import data_ora
+    from tknote.grafica import apri_url, card, descrizione, info_riga, pulsante, titolo_card
     imp = ctx.impostazioni
+    k, v = card()
+    v.addLayout(titolo_card("In coppia con tk-clienti", "scambia"))
+    v.addWidget(descrizione("Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto "
+                            "da incassare."))
     qui = tk_coppia.installato(TK_CLIENTI)
     altrove = nuvola.presenze(imp) if _drive(ctx) else []
-    righe = [("Su questo computer", "installato" if qui else "non installato")]
+    v.addWidget(info_riga("Su questo computer", "installata" if qui else "non installata"))
     if _drive(ctx):
-        righe.append(("Altri dispositivi", nuvola.descrivi_presenze(altrove) if altrove else "nessuno"))
-    else:
-        righe.append(("Altri dispositivi", "collega Google Drive con la stessa email anche in tk-clienti"))
+        v.addWidget(info_riga("Altri dispositivi", nuvola.descrivi_presenze(altrove) if altrove else "nessuno"))
     for chiave, etichetta in (("coppia_mandato", "Ultimo mandato"), ("coppia_ricevuto", "Ultimo ricevuto")):
         r = nuvola.ricordo(imp, chiave)
         if r:
-            righe.append((etichetta, f"{r[0]}, {data_breve(r[1])}"))
-    return righe, not qui and not altrove
+            v.addWidget(info_riga(etichetta, f"{r[0]}, {data_ora(r[1])}"))
+    if not _drive(ctx):
+        v.addWidget(descrizione("Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su "
+                                "dispositivi diversi."))
+    if not qui and not altrove:
+        v.addWidget(pulsante("Scaricala", lambda: apri_url(PAGINA_SOFTWARE), "scarica", "accento", "#ffffff"))
+    return k
 
 
 # ───────────────────────── «Lo sapevi che…» ─────────────────────────

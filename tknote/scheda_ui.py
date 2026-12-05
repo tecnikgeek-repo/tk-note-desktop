@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QFrame, 
 from tknote import ACCENTO_SCURO
 from tknote.comuni import apri_url, copia_testo, svuota
 from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
-from tknote.grafica import GRIGIO_500, NAVY, ROSSO, LayoutFluido, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
+from tknote.grafica import GRIGIO_500, NAVY, ROSSO, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
 from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, tutti_i_modelli
 
 
@@ -361,12 +361,9 @@ class PannelloScheda(QWidget):
         g.setHorizontalSpacing(12)
         g.setVerticalSpacing(4)
         data = QDateEdit(QDate(s.data.year, s.data.month, s.data.day))
-        data.setCalendarPopup(True)
+        campo_data(data)
         data.setDisplayFormat("dd/MM/yyyy")
         data.setMinimumHeight(38)
-        data.setStyleSheet("QDateEdit { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0 10px;"
-                           f" color:{NAVY}; font-weight:700; }}"
-                           " QDateEdit::drop-down { border:none; width:26px; }")
         data.dateChanged.connect(self._data)
         voci = [("Data del lavoro", data)]
         for c in s.campi:

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QDateEdit, QFrame, QHBoxLayout, QLabel, QLineEdit,
 from tknote import ACCENTO_SCURO
 from tknote.comuni import apri_url, copia_testo, svuota
 from tknote.conto import Pagamento, centesimi_da, euro, giorno_scritto, importo_nel_campo
-from tknote.grafica import GRIGIO_500, NAVY, ROSSO, TkDialog, conferma, etichetta, ic, pulsante, scegli
+from tknote.grafica import GRIGIO_500, NAVY, ROSSO, TkDialog, campo_data, conferma, etichetta, ic, pulsante, scegli
 
 VERDE = "#16a34a"
 
@@ -232,7 +232,7 @@ def finestra_pagamento(parent, p=None):
     d.corpo.addWidget(errore)
     g = p.giorno if p else date.today()
     giorno = QDateEdit(QDate(g.year, g.month, g.day))
-    giorno.setCalendarPopup(True)
+    campo_data(giorno)
     giorno.setDisplayFormat("dddd d MMMM yyyy")
     d.corpo.addWidget(giorno)
     esito = {"v": None}

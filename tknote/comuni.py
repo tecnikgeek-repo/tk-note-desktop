@@ -14,23 +14,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateTimeEdit, QFileDialog,
 
 from tknote import ACCENTO_SCURO, dati
 from tknote.dati import Cartella, quanti
-from tknote.grafica import (ASPETTO_DOC, COLORI_NOTA, GRIGIO_500, NAVY, ROSSO, Cliccabile, LayoutFluido, TkDialog,
+from tknote.grafica import (ASPETTO_DOC, COLORI_NOTA, GRIGIO_500, NAVY, ROSSO, Cliccabile, campo_data, LayoutFluido, TkDialog,
                             avviso, colore_nota, conferma, etichetta, ic, mini, riquadro_icona)
-
-
-def svuota(layout):
-    while layout.count():
-        it = layout.takeAt(0)
-        w = it.widget()
-        if w is not None:
-            w.hide()
-            w.deleteLater()
-        elif it.layout() is not None:
-            svuota(it.layout())
-
-
-def apri_url(url):
-    QDesktopServices.openUrl(QUrl(url))
+from tknote.grafica import (Pagina, apri_url, card, casella_ricerca, colonne, info_riga, svuota,  # noqa: F401
+                            titolo_card, titolo_sezione)
 
 
 def copia_testo(t):
@@ -273,7 +260,7 @@ def dialogo_promemoria(parent, n):
         domani = datetime.now() + timedelta(days=1)
         inizio = domani.replace(hour=9, minute=0, second=0, microsecond=0)
     quando = QDateTimeEdit(QDateTime(inizio.year, inizio.month, inizio.day, inizio.hour, inizio.minute, 0))
-    quando.setCalendarPopup(True)
+    campo_data(quando)
     quando.setDisplayFormat("dddd d MMMM yyyy   HH:mm")
     d.corpo.addWidget(quando)
     ripeti = QComboBox()
@@ -432,7 +419,7 @@ class CardCartella(Cliccabile):
         super().__init__("card")
         self.setMinimumHeight(66)
         h = QHBoxLayout(self)
-        h.setContentsMargins(12, 10, 14, 10)
+        h.setContentsMargins(14, 12, 14, 12)
         h.setSpacing(12)
         h.addWidget(riquadro_icona("persona" if c.cliente else "cartella", colore_nota(c.colore)[2]))
         col = QVBoxLayout()
@@ -447,7 +434,7 @@ class CardCartella(Cliccabile):
         col.addWidget(etichetta(sotto, "piccolo"))
         h.addLayout(col, 1)
         f = QLabel()
-        f.setPixmap(ic("avanti", "#94a3b8", 18).pixmap(18, 18))
+        f.setPixmap(ic("avanti", "#cbd5e1", 18).pixmap(18, 18))
         h.addWidget(f)
         self.clic.connect(lambda: ctx.apri_cartella(c))
         self.menu.connect(lambda pos: azioni_cartella(ctx, self, c, pos))
@@ -490,12 +477,6 @@ class ElencoNote(QWidget):
             lay.setSpacing(8)
         for n in note:
             lay.addWidget(CardNota(ctx, n, griglia, mostra_cartella))
-
-
-def titolo_sezione(testo):
-    l = etichetta(testo.upper(), "titolosezione")
-    l.setContentsMargins(4, 8, 0, 2)
-    return l
 
 
 # ───────────────────────── menu delle azioni ─────────────────────────
@@ -705,64 +686,3 @@ def aggiungi_documenti(ctx, cartella, percorsi):
 
 # ───────────────────────── pagina di base ─────────────────────────
 
-class Pagina(QWidget):
-    """Testata (indietro, titolo, sottotitolo, azioni) e contenuto che scorre; `riempi()` lo ricostruisce."""
-
-    def __init__(self, ctx, titolo, indietro=False, scorre=True):
-        super().__init__()
-        self.setObjectName("pagina")
-        self.ctx = ctx
-        self.sporca = False
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(14)
-        self.testa = QHBoxLayout()
-        self.testa.setSpacing(10)
-        if indietro:
-            self.testa.addWidget(mini("indietro", "Indietro (Esc)", ctx.indietro))
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.l_titolo = etichetta(titolo, "titolopagina")
-        self.l_titolo.setTextFormat(Qt.TextFormat.PlainText)
-        self.l_sotto = etichetta("", "piccolo")
-        self.l_sotto.setTextFormat(Qt.TextFormat.PlainText)
-        col.addWidget(self.l_titolo)
-        col.addWidget(self.l_sotto)
-        self.testa.addLayout(col, 1)
-        self.azioni = QHBoxLayout()
-        self.azioni.setSpacing(8)
-        self.testa.addLayout(self.azioni)
-        v.addLayout(self.testa)
-        if scorre:
-            self.scroll = QScrollArea()
-            self.scroll.setWidgetResizable(True)
-            self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-            self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            w = QWidget()
-            w.setObjectName("pagina")
-            self.corpo = QVBoxLayout(w)
-            self.corpo.setContentsMargins(2, 2, 10, 16)
-            self.corpo.setSpacing(8)
-            self.scroll.setWidget(w)
-            v.addWidget(self.scroll, 1)
-        else:
-            self.scroll = None
-            self.corpo = QVBoxLayout()
-            self.corpo.setSpacing(10)
-            v.addLayout(self.corpo, 1)
-
-    def riempi(self):
-        pass
-
-    def aggiorna(self):
-        barra = self.scroll.verticalScrollBar() if self.scroll else None
-        y = barra.value() if barra else 0
-        svuota(self.corpo)
-        self.riempi()
-        if self.scroll:
-            self.corpo.addStretch(1)
-            QTimer.singleShot(0, lambda: barra.setValue(y))
-        self.sporca = False
-
-    def lascia(self):
-        """La pagina esce di scena (indietro o cambio di sezione)."""

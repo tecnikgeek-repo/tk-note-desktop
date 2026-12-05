@@ -552,7 +552,7 @@ class MainWindow(QMainWindow):
         r = self.regista
         if r.in_corso:
             self.barra_sync.setRange(0, 0)
-            testo = "Sto sincronizzando…"
+            testo = "Sto sincronizzando con Google Drive…"
         else:
             self.barra_sync.setRange(0, 1)
             self.barra_sync.setValue(0)
@@ -560,7 +560,7 @@ class MainWindow(QMainWindow):
                 testo = "Note colorate, liste e cartelle dei clienti"
             elif r.esito == "Tutto OK":
                 u = self.impostazioni.value("ultima_sync", 0)
-                testo = "Sincronizzato con Google Drive" + (f" alle {dati.data_breve(u)}" if u else "")
+                testo = "Sincronizzato con Google Drive" + (f" · {dati.data_ora(u)}" if u else "")
             else:
                 testo = r.esito or "Google Drive collegato"
         self.l_stato.setText(testo)
