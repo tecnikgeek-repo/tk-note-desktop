@@ -941,6 +941,25 @@ class Pagina(QWidget):
         return False
 
 
+def stato_coppia(accoppiate):
+    """Il riquadro «Accoppiate» / «Non ancora accoppiate» della card In coppia (come nel telefono)."""
+    colore = "#16a34a" if accoppiate else GRIGIO_500
+    w = QFrame()
+    c = QColor(colore)
+    w.setStyleSheet(f"QFrame{{background:rgba({c.red()},{c.green()},{c.blue()},26); border-radius:12px;}}")
+    h = QHBoxLayout(w)
+    h.setContentsMargins(12, 10, 12, 10)
+    h.setSpacing(10)
+    i = QLabel()
+    i.setPixmap(ic("spunta" if accoppiate else "collega", colore, 22).pixmap(22, 22))
+    i.setStyleSheet("background:transparent;")
+    h.addWidget(i)
+    t = QLabel("Accoppiate" if accoppiate else "Non ancora accoppiate")
+    t.setStyleSheet(f"background:transparent; color:{colore}; font-size:15px; font-weight:800;")
+    h.addWidget(t, 1)
+    return w
+
+
 def casella_ricerca(segnaposto, al_cambio, ritardo=0):
     e = QLineEdit()
     e.setPlaceholderText(segnaposto)

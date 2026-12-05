@@ -18,7 +18,7 @@ from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, co
 from tknote.comuni import Sicurezza, chiedi_pin
 from tknote.dati import Archivio, Nota, RigaLista, apri_database
 from tknote.editor import EditorNota, Lettore
-from tknote.grafica import (TkDialog, stile_completo, avviso, conferma, etichetta, ic, mini, ombra, pulsante, scegli)
+from tknote.grafica import (TkDialog, stile_completo, avviso, conferma, etichetta, ic, mini, ombra, pulsante)
 from tknote.icona_app import render_icon
 from tknote.pagine import (PaginaArchivio, PaginaCalendario, PaginaCartella, PaginaCartelle, PaginaCerca,
                            PaginaCestino, PaginaImpostazioni, PaginaNote)
@@ -655,15 +655,13 @@ class MainWindow(QMainWindow):
         w.start()
         attesa.exec()
 
-    def scollega_drive(self):
-        s = scegli(self, "Scollega Google Drive", [("tieni", "chiudi", "Scollega e lascia i dati su Drive"),
-                                                   ("cancella", "cestino", "Scollega e cancella i dati su Drive")])
-        if s is None:
-            return
-        if s == "cancella" and not conferma(self, "Cancellare i dati su Drive?",
-                                            "Quello che c'è su questo computer resta. Gli altri dispositivi collegati "
-                                            "lo caricheranno di nuovo: scollega prima quelli.", "Cancella",
-                                            "cestino"):
+    def scollega_drive(self, cancella=False):
+        s = "cancella" if cancella else "tieni"
+        if not conferma(self, "Cancellare i dati su Google Drive?" if cancella else "Scollegare Google Drive?",
+                        "Quello che c'è su questo computer resta. Gli altri dispositivi collegati li caricheranno di "
+                        "nuovo: scollega prima quelli." if cancella else
+                        "I dati restano su questo computer e su Google Drive, ma non si sincronizzano più.",
+                        "Cancella" if cancella else "Scollega", "cestino" if cancella else "domanda"):
             return
         if self.regista.in_corso:
             avviso(self, "Sto sincronizzando: riprova fra poco.")

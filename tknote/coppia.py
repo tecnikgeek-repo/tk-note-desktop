@@ -336,28 +336,29 @@ def riquadro_arrivo(ctx):
 
 
 def card_in_coppia(ctx):
-    """Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca
-    (la stessa card di tk-clienti, con i nomi scambiati)."""
-    from tknote.dati import data_ora
-    from tknote.grafica import apri_url, card, descrizione, info_riga, pulsante, titolo_card
+    """Impostazioni: stato della coppia con tk-clienti, account, dove si trova, ultimi messaggi
+    (la stessa card del telefono e dell'altro programma, con i nomi scambiati)."""
+    from tknote.grafica import apri_url, card, descrizione, info_riga, pulsante, stato_coppia, titolo_card
     imp = ctx.impostazioni
+    drive = _drive(ctx)
     k, v = card()
     v.addLayout(titolo_card("In coppia con tk-clienti", "scambia"))
-    v.addWidget(descrizione("Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto "
-                            "da incassare."))
+    v.addWidget(descrizione("Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare."))
     qui = tk_coppia.installato(TK_CLIENTI)
-    altrove = nuvola.presenze(imp) if _drive(ctx) else []
+    altrove = nuvola.presenze(imp) if drive else []
+    accoppiate = bool(qui or altrove)
+    v.addWidget(stato_coppia(accoppiate))
+    v.addWidget(info_riga("Account", (imp.value("drive_account") or "") if drive else "Google Drive non collegato"))
     v.addWidget(info_riga("Su questo computer", "installata" if qui else "non installata"))
-    if _drive(ctx):
-        v.addWidget(info_riga("Altri dispositivi", nuvola.descrivi_presenze(altrove) if altrove else "nessuno"))
+    v.addWidget(info_riga("Altri dispositivi", "—" if not drive else
+                          (nuvola.descrivi_presenze(altrove) if altrove else "nessuno con questo account")))
     for chiave, etichetta in (("coppia_mandato", "Ultimo mandato"), ("coppia_ricevuto", "Ultimo ricevuto")):
         r = nuvola.ricordo(imp, chiave)
         if r:
-            v.addWidget(info_riga(etichetta, f"{r[0]}, {data_ora(r[1])}"))
-    if not _drive(ctx):
-        v.addWidget(descrizione("Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su "
-                                "dispositivi diversi."))
-    if not qui and not altrove:
+            v.addWidget(info_riga(etichetta, f"{r[0]}, {nuvola.data_ora_coppia(r[1])}"))
+    v.addWidget(descrizione("Come si accoppiano: sullo stesso computer basta averli tutti e due; su dispositivi diversi "
+                            "collega Google Drive con la stessa email in tk-note e in tk-clienti."))
+    if not accoppiate:
         v.addWidget(pulsante("Scaricala", lambda: apri_url(PAGINA_SOFTWARE), "scarica", "accento", "#ffffff"))
     return k
 

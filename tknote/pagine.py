@@ -16,6 +16,8 @@ from tknote.dati import Cartella, Nota, quanti
 from tknote.grafica import (COLORI_NOTA, NAVY, Cliccabile, StatoVuoto, avviso, colore_nota, conferma, etichetta, ic,
                             mini, pulsante, riquadro_icona)
 from tknote.grafica import card, colonne, descrizione, info_riga, titolo_card
+from tknote import tk_coppia_nuvola as nuvola
+from tknote.grafica import ROSSO
 from tknote.link import url_mappa
 
 
@@ -542,11 +544,11 @@ class PaginaImpostazioni(Pagina):
                 v.addWidget(info_riga("Account", imp.value("drive_account")))
             v.addWidget(info_riga("Stato", "Sto sincronizzando…" if reg.in_corso else (reg.esito or "—")))
             ultima = int(imp.value("ultima_sync", 0) or 0)
-            v.addWidget(info_riga("Ultima volta", dati.data_ora(ultima) if ultima else "—"))
+            v.addWidget(info_riga("Ultima volta", nuvola.data_ora_coppia(ultima) if ultima else "—"))
             altri, ultimo = int(imp.value("altri", -1)), int(imp.value("ultimo_altri", 0) or 0)
             v.addWidget(info_riga("Altri dispositivi", "—" if altri < 0 else
                                   "nessuno: collega gli altri con la stessa email" if altri == 0 else
-                                  f"{altri}" + (f", ultimo invio {dati.data_ora(ultimo)}" if ultimo else "")))
+                                  f"{altri}" + (f", ultimo invio {nuvola.data_ora_coppia(ultimo)}" if ultimo else "")))
             if reg.esito.startswith("Ricollega"):
                 v.addWidget(pulsante("Ricollega Google Drive", self._collega, "esci", "accento", "#ffffff"))
             b = QHBoxLayout()
@@ -555,6 +557,8 @@ class PaginaImpostazioni(Pagina):
                                  "Sincronizza adesso (F5)"))
             b.addWidget(pulsante("Scollega", self._scollega, "chiudi", ""))
             v.addLayout(b)
+            v.addWidget(pulsante("Scollega e cancella i dati su Google Drive", lambda: self._scollega(True), "cestino",
+                                 "", ROSSO))
             if reg.in_corso:
                 for x in v.parentWidget().findChildren(QWidget):
                     if hasattr(x, "clicked"):
@@ -701,5 +705,5 @@ class PaginaImpostazioni(Pagina):
     def _collega(self):
         self.ctx.finestra.collega_drive()
 
-    def _scollega(self):
-        self.ctx.finestra.scollega_drive()
+    def _scollega(self, cancella=False):
+        self.ctx.finestra.scollega_drive(cancella)

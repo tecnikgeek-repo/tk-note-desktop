@@ -106,12 +106,29 @@ def _elenco(t):
         return []
 
 
+_MESI_COPPIA = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+
+
+def data_ora_coppia(ms):
+    """«5 dic 2026, 20:49»: la stessa data nelle card «Google Drive» e «In coppia» di tutte le app."""
+    import datetime
+    d = datetime.datetime.fromtimestamp(ms / 1000)
+    return f"{d.day} {_MESI_COPPIA[d.month - 1]} {d.year}, {d.hour:02d}:{d.minute:02d}"
+
+
 def presenze(memoria, ora=None):
     """Le presenze dell'altra app negli ultimi 60 giorni, dalla più recente (senza chiedere a Internet)."""
     ora = adesso() if ora is None else ora
+    # l'altra app su questo stesso dispositivo non è «altrove» (stesso nome e stessa piattaforma)
+    try:
+        io = json.loads(_leggi(memoria, "coppia_presenza").split("\n")[0])[:2]
+    except (ValueError, TypeError):
+        io = None
     out = []
     for v in _mappa(_leggi(memoria, "coppia_altre")).values():
         p = presenza_da(v.get("p")) if isinstance(v, dict) else None
+        if p and io and [p["nome"], p["piattaforma"]] == io:
+            continue
         if p and ora - p["quando"] <= GIORNI_PRESENZA * _GIORNO:
             out.append(p)
     return sorted(out, key=lambda x: -x["quando"])
