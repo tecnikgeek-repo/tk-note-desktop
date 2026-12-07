@@ -31,6 +31,7 @@ class PaginaNote(Pagina):
     def __init__(self, ctx):
         super().__init__(ctx, "Note")
         self.filtro = None  # colore scelto, None = tutte
+        self.solo_oggi = True  # all'apertura solo le note di oggi (se ce ne sono); «Tutte le note» mostra il resto
         self.ordine = QComboBox()
         for k, t in dati.ORDINI:
             self.ordine.addItem(t, k)
@@ -50,11 +51,12 @@ class PaginaNote(Pagina):
         self.ctx.impostazioni.setValue("ordine", self.ordine.currentData())
         self.ctx.aggiorna_tutto()
 
-    def _pastiglie(self, note):
+    def _pastiglie(self, note, n_oggi=0):
         svuota(self.pastiglie)
         usati = sorted({n.colore for n in note})
         if len(usati) < 2:
             self.filtro = None
+        if len(usati) < 2 and not n_oggi:
             return
 
         def p(testo, valore, colore=None):
@@ -67,14 +69,23 @@ class PaginaNote(Pagina):
                 b.setIcon(_pallino(colore))
             b.clicked.connect(lambda _=False, v=valore: self._filtra(v))
             self.pastiglie.addWidget(b)
+        if n_oggi:
+            p(f"Oggi ({n_oggi})", "oggi", ACCENTO_SCURO)
         p("Tutte", None)
-        for c in usati:
+        for c in (usati if len(usati) > 1 else []):
             nome, _, striscia = colore_nota(c)
             p(nome, c, striscia)
         self.pastiglie.addStretch(1)
 
     def _filtra(self, v):
-        self.filtro = v
+        if v == "oggi":
+            self.solo_oggi, self.filtro = True, None
+        else:
+            self.solo_oggi, self.filtro = False, v
+        self.aggiorna()
+
+    def tutte(self):
+        self.solo_oggi = False
         self.aggiorna()
 
     def riempi(self):
@@ -87,12 +98,21 @@ class PaginaNote(Pagina):
         if sapevi is not None:
             self.corpo.addWidget(sapevi)
         tutte = a.note
-        oggi = riquadro_oggi(self.ctx, tutte + a.archiviate)  # gli appuntamenti di oggi in evidenza
-        if oggi is not None:
-            self.corpo.addWidget(oggi)
         n_arch = len(a.archiviate)
         self.b_archivio.setText(f"Archivio ({n_arch})" if n_arch else "Archivio")
-        self._pastiglie(tutte)
+        g = date.today()
+        n_oggi = len([n for n in tutte + a.archiviate if dati.cade_il(n, g)])
+        if self.solo_oggi and n_oggi:
+            # all'apertura: solo gli appuntamenti di oggi
+            svuota(self.pastiglie)
+            self.l_sotto.setText("Oggi: " + quanti(n_oggi, "appuntamento", "appuntamenti"))
+            self.corpo.addWidget(riquadro_oggi(self.ctx, tutte + a.archiviate))
+            r = QHBoxLayout()
+            r.addWidget(pulsante(f"Tutte le note ({len(tutte)})", self.tutte, "nota"))
+            r.addStretch(1)
+            self.corpo.addLayout(r)
+            return
+        self._pastiglie(tutte, n_oggi)
         note = dati.ordina([n for n in tutte if self.filtro is None or n.colore == self.filtro],
                            self.ctx.impostazioni.value("ordine", "modifica"))
         self.l_sotto.setText(quanti(len(tutte), "nota", "note"))

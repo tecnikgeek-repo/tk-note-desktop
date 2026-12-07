@@ -716,6 +716,7 @@ class MainWindow(QMainWindow):
         if ora.date() != self._giorno_vista:
             self._giorno_vista = ora.date()
             self.archivio.archivia_scaduti()
+            self.radici["note"].solo_oggi = True  # un giorno nuovo: di nuovo solo le note di oggi
             self.aggiorna_tutto()
         da = self._promemoria_da
         for n in self.archivio.note:
