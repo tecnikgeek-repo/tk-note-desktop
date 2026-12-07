@@ -87,6 +87,9 @@ class PaginaNote(Pagina):
         if sapevi is not None:
             self.corpo.addWidget(sapevi)
         tutte = a.note
+        oggi = riquadro_oggi(self.ctx, tutte + a.archiviate)  # gli appuntamenti di oggi in evidenza
+        if oggi is not None:
+            self.corpo.addWidget(oggi)
         n_arch = len(a.archiviate)
         self.b_archivio.setText(f"Archivio ({n_arch})" if n_arch else "Archivio")
         self._pastiglie(tutte)
@@ -98,6 +101,49 @@ class PaginaNote(Pagina):
                                                                     "qui in alto (Ctrl+N)."))
             return
         self.corpo.addWidget(ElencoNote(self.ctx, note, _vista_griglia(self.ctx)))
+
+
+_GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+_MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
+                "ottobre", "novembre", "dicembre"]
+
+
+def riquadro_oggi(ctx, note):
+    """In cima alle note: gli appuntamenti di oggi, ripetuti compresi, in ordine d'orario (None se non ce ne sono)."""
+    g = date.today()
+    oggi = [n for n in note if dati.cade_il(n, g)]
+    if not oggi:
+        return None
+    def minuti(n):
+        d = datetime.fromtimestamp(n.promemoria / 1000)
+        return d.hour * 60 + d.minute
+    oggi.sort(key=minuti)
+    w = QWidget(objectName="oggi")
+    w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    w.setStyleSheet("QWidget#oggi { background:rgba(234,88,12,.08); border:2px solid rgba(234,88,12,.35);"
+                    " border-radius:16px; }")
+    v = QVBoxLayout(w)
+    v.setContentsMargins(14, 12, 14, 14)
+    v.setSpacing(10)
+    h = QHBoxLayout()
+    h.setSpacing(8)
+    i = QLabel()
+    i.setPixmap(ic("calendario", ACCENTO_SCURO, 20).pixmap(20, 20))
+    i.setStyleSheet("background:transparent; border:none;")
+    h.addWidget(i)
+    t = QLabel("Oggi")
+    t.setStyleSheet(f"color:{ACCENTO_SCURO}; font-size:16px; font-weight:800; background:transparent; border:none;")
+    h.addWidget(t)
+    d = QLabel(f"{_GIORNI[g.weekday()]} {g.day} {_MESI_LUNGHI[g.month - 1]}")
+    d.setStyleSheet("color:#64748b; font-size:13px; background:transparent; border:none;")
+    h.addWidget(d)
+    h.addStretch(1)
+    q = QLabel(quanti(len(oggi), "appuntamento", "appuntamenti"))
+    q.setStyleSheet(f"color:{NAVY}; font-size:12.5px; font-weight:700; background:transparent; border:none;")
+    h.addWidget(q)
+    v.addLayout(h)
+    v.addWidget(ElencoNote(ctx, oggi, False))
+    return w
 
 
 def _pallino(colore):

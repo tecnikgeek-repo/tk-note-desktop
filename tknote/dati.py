@@ -543,6 +543,22 @@ class Archivio:
         self._cambiato()
         return n
 
+    def archivia_scaduti(self):
+        """Le note con promemoria «una volta sola» vanno da sole in Archivio finito il loro giorno.
+        Quelle salvate dopo quel giorno (per esempio riprese dall'Archivio) restano dove sono."""
+        ora, quante = adesso(), 0
+        for n in list(self._note.values()):
+            if not n.promemoria or n.ripeti != MAI or n.cestinata or n.archiviata:
+                continue
+            g = datetime.fromtimestamp(n.promemoria / 1000).date() + timedelta(days=1)
+            fine = int(datetime(g.year, g.month, g.day).timestamp() * 1000)
+            if fine > ora or n.agg >= fine:
+                continue
+            n.archiviata = True
+            self.salva_nota(n, toccata=False)
+            quante += 1
+        return quante
+
     # ── documenti ──
     def aggiungi_documento(self, cartella, nome, sorgente):
         """Copia il file «sorgente» dentro tk-note e lo mette nella cartella."""

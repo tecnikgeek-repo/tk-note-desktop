@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 import traceback
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QEventLoop, QEvent, QObject, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut
@@ -357,6 +357,8 @@ class MainWindow(QMainWindow):
         self._nota_avvisata = None
         self.timer_promemoria = QTimer(self, interval=20000, timeout=self._controlla_promemoria)
         self.timer_promemoria.start()
+        self._giorno_vista = date.today()
+        self.archivio.archivia_scaduti()  # i promemoria «una volta sola» dei giorni passati vanno in Archivio
         # coppia con tk-clienti: battito ogni 10 secondi, casella delle richieste ogni 2
         coppia.battito()
         self.timer_battito = QTimer(self, interval=10000, timeout=coppia.battito)
@@ -592,6 +594,7 @@ class MainWindow(QMainWindow):
         s = Sincronizzatore(self.archivio, drive, self._dispositivo, temp)
         s.esegui()
         coppia.unisci_doppioni(self.archivio)
+        self.archivio.archivia_scaduti()
         info = {}
         if coppia.giro_nuvola(self, drive):  # presenza e messaggi da tk-clienti
             info["coppia_nuovo"] = True
@@ -709,6 +712,11 @@ class MainWindow(QMainWindow):
     # ── promemoria ──
     def _controlla_promemoria(self):
         ora = datetime.now()
+        # a mezzanotte: via in Archivio i promemoria di ieri, e «Oggi» si rifà
+        if ora.date() != self._giorno_vista:
+            self._giorno_vista = ora.date()
+            self.archivio.archivia_scaduti()
+            self.aggiorna_tutto()
         da = self._promemoria_da
         for n in self.archivio.note:
             if not n.promemoria or n.fatta:

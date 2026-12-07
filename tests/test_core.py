@@ -53,6 +53,33 @@ def dispositivo(base, nome):
     return a, os.path.join(d, "tmp")
 
 
+def prova_archivia_scaduti():
+    """Promemoria «una volta sola»: in Archivio finito il loro giorno; i ripetuti e quelli ripresi restano."""
+    from datetime import timedelta
+    base = tempfile.mkdtemp(prefix="tknote-arch-")
+    try:
+        a, _ = dispositivo(base, "x")
+        ieri = int((datetime.now() - timedelta(days=1)).timestamp() * 1000)
+        oggi = dati.adesso() + 60000
+        passata = a.salva_nota(Nota(titolo="Dentista ieri", promemoria=ieri))
+        passata.agg = ieri - 1000  # salvata prima del suo giorno
+        a.scrivi_riga(passata)
+        ripetuta = a.salva_nota(Nota(titolo="Ogni giorno", promemoria=ieri, ripeti=dati.GIORNO))
+        ripetuta.agg = ieri - 1000
+        a.scrivi_riga(ripetuta)
+        di_oggi = a.salva_nota(Nota(titolo="Oggi", promemoria=oggi))
+        ripresa = a.salva_nota(Nota(titolo="Ripresa dall'archivio", promemoria=ieri))  # agg = adesso
+        ok(a.archivia_scaduti() == 1, "una sola nota va in Archivio")
+        ok(passata.archiviata and not ripetuta.archiviata and not di_oggi.archiviata and not ripresa.archiviata,
+           "solo quella di ieri «una volta sola»")
+        ok(a.archivia_scaduti() == 0, "la seconda volta non fa nulla")
+        g = datetime.now().date()
+        ok(dati.cade_il(ripetuta, g) and dati.cade_il(di_oggi, g) and not dati.cade_il(passata, g),
+           "«Oggi»: ripetuti compresi, non quelli di ieri")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     base = tempfile.mkdtemp(prefix="tknote-test-")
     try:
@@ -180,6 +207,7 @@ def main():
         for a in ("pc", "tel"):
             pass
         shutil.rmtree(base, ignore_errors=True)
+    prova_archivia_scaduti()
     print("\n" + ("TUTTO OK" if not ERRORI else f"{len(ERRORI)} PROVE FALLITE"))
     return 1 if ERRORI else 0
 
