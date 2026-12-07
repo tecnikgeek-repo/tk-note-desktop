@@ -37,6 +37,9 @@ class PaginaNote(Pagina):
         i = self.ordine.findData(ctx.impostazioni.value("ordine", "modifica"))
         self.ordine.setCurrentIndex(max(0, i))
         self.ordine.currentIndexChanged.connect(self._cambia_ordine)
+        # l'Archivio a portata di mano anche qui, come nell'app (oltre che nel menu a sinistra)
+        self.b_archivio = pulsante("Archivio", lambda: ctx.sezione("archivio"), "archivio")
+        self.azioni.addWidget(self.b_archivio)
         self.azioni.addWidget(self.ordine)
         # pastiglie dei colori
         self.pastiglie = QHBoxLayout()
@@ -84,6 +87,8 @@ class PaginaNote(Pagina):
         if sapevi is not None:
             self.corpo.addWidget(sapevi)
         tutte = a.note
+        n_arch = len(a.archiviate)
+        self.b_archivio.setText(f"Archivio ({n_arch})" if n_arch else "Archivio")
         self._pastiglie(tutte)
         note = dati.ordina([n for n in tutte if self.filtro is None or n.colore == self.filtro],
                            self.ctx.impostazioni.value("ordine", "modifica"))
