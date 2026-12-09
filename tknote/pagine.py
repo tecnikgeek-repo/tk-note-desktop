@@ -339,6 +339,11 @@ class PaginaCartella(Pagina):
 # ───────────────────────── Calendario ─────────────────────────
 
 class PaginaCalendario(Pagina):
+    def vai_a_oggi(self):
+        oggi = QDate.currentDate()
+        self.cal.setSelectedDate(oggi)
+        self.cal.setCurrentPage(oggi.year(), oggi.month())
+
     def __init__(self, ctx):
         super().__init__(ctx, "Calendario", scorre=False)
         self.l_sotto.setText("I promemoria delle note, giorno per giorno")
@@ -354,6 +359,9 @@ class PaginaCalendario(Pagina):
         self.cal.selectionChanged.connect(self.aggiorna)
         self.cal.currentPageChanged.connect(lambda *_: self._segna_giorni())
         sv.addWidget(self.cal)
+        # torna al giorno di oggi (il calendario riparte da oggi anche a ogni apertura della sezione)
+        self.b_oggi = pulsante("Oggi", self.vai_a_oggi, "calendario")
+        sv.addWidget(self.b_oggi, 0, Qt.AlignmentFlag.AlignHCenter)
         sv.addStretch(1)
         riga.addWidget(sinistra, 0)
         destra = QVBoxLayout()

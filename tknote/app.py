@@ -464,6 +464,8 @@ class MainWindow(QMainWindow):
     def sezione(self, k):
         self._chiudi_pila()
         self.sezione_attuale = k
+        if k == "calendario":
+            self.radici[k].vai_a_oggi()  # si apre sempre sul mese di oggi
         for chiave, bt in self.b_nav.items():
             bt.setChecked(chiave == k)
         for chiave, icona in ((s[0], s[2]) for s in SEZIONI if s):
