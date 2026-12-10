@@ -660,6 +660,7 @@ def azioni_documento(ctx, parent, d, pos=None):
     _menu(parent, [
         ("doc", "Apri", lambda: ctx.apri_documento(d)),
         ("esterno", "Apri con un altro programma", lambda: apri_con_altro(ctx, d)),
+        ("posta", "Invia per email o copia", lambda: __import__("tknote.invia").invia.invia_documenti(ctx, [d])),
         ("salva", "Salva una copia…", lambda: salva_copia(ctx, d)),
         ("aggiorna", "Sostituisci con un altro file", sostituisci),
         ("modifica", "Rinomina", rinomina),

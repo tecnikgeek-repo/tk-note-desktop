@@ -294,7 +294,14 @@ class PaginaCartella(Pagina):
             for s in sotto:
                 self.corpo.addWidget(CardCartella(self.ctx, s))
         if doc:
-            self.corpo.addWidget(titolo_sezione("Documenti"))
+            # più foto o documenti insieme: per email come allegati, oppure copiati da incollare
+            from tknote.invia import invia_documenti
+            r = QHBoxLayout()
+            r.addWidget(titolo_sezione("Documenti"), 1)
+            r.addWidget(pulsante("Invia o copia", lambda _=False, x=doc: invia_documenti(self.ctx, x, self.c.nome),
+                                 "condividi", tip="Scegli i documenti e mandali tutti insieme per email"),
+                        0, Qt.AlignmentFlag.AlignBottom)
+            self.corpo.addLayout(r)
             for d in doc:
                 self.corpo.addWidget(RigaDocumento(self.ctx, d))
         if note:
@@ -333,6 +340,14 @@ class PaginaCartella(Pagina):
                 r.addWidget(mini("esterno", {"posta": "Scrivi", "mappa": "Apri la mappa"}[icona],
                                  lambda _=False, u=url: apri_url(u), stile="trasp"))
             v.addLayout(r)
+        # tutta l'intestazione insieme (nome, indirizzo con la posizione, telefono, email): per mandare una squadra
+        from tknote.invia import condividi_cliente
+        r = QHBoxLayout()
+        r.setContentsMargins(0, 6, 0, 2)
+        r.addWidget(pulsante("Condividi i dati del cliente", lambda _=False: condividi_cliente(self.ctx, self.c),
+                             "condividi"))
+        r.addStretch(1)
+        v.addLayout(r)
         return f
 
 
