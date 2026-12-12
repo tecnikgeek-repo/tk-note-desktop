@@ -46,21 +46,30 @@ def contatta(ctx, telefono):
         apri_url(f"https://api.whatsapp.com/send?phone={numero_whatsapp(telefono)}")
 
 
-_CAMPI = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "agg")
+_CAMPI = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "mezzi", "agg")
 
 
 def leggi_cliente_coppia(t):
     try:
         m = json.loads(t or "")
-        return {k: str(m.get(k) or "").strip() for k in _CAMPI}
+        return _con_mezzi({k: str(m.get(k) or "").strip() for k in _CAMPI})
     except (ValueError, AttributeError):
         return {k: "" for k in _CAMPI}
+
+
+def _con_mezzi(x):
+    """Le vetture viaggiano in «mezzi» (dalla 1.6.12); le versioni di prima mandavano una vettura sola in «campi»."""
+    if x.get("mezzi"):
+        x["campi"] = x["mezzi"]
+    return x
 
 
 def cliente_coppia(c):
     """uid = la cartella qui, rif = il cliente in tk-clienti (se si conosce già)."""
     return json.dumps({"uid": c.uid, "rif": c.rif_clienti, "nome": c.nome.strip(), "telefono": c.telefono,
-                       "email": c.email, "indirizzo": c.indirizzo, "campi": c.campi, "agg": str(c.agg)},
+                       "email": c.email, "indirizzo": c.indirizzo,
+                       # «campi» vuoto: le versioni di prima lo leggevano come una vettura sola
+                       "campi": "", "mezzi": c.campi, "agg": str(c.agg)},
                       ensure_ascii=False)
 
 
@@ -106,15 +115,15 @@ def cartella_del_cliente(archivio, x):
     """La cartella del cliente: prima il legame (uid), poi lo stesso nome (prima quelle dei clienti), poi lo stesso
     telefono, altrimenti una nuova. Il legame col cliente si ricorda. I contatti che mancano si completano con quelli
     arrivati, quelli scritti qui non si toccano; gli altri dati più recenti di quelli di qui sostituiscono i vecchi."""
-    from tknote.campi_cliente import aggiorna_campi, completa_campi, leggi_campi, scrivi_campi
+    from tknote.campi_cliente import leggi_mezzi, scrivi_mezzi, unisci_mezzi
     from tknote.dati import Cartella
-    x = {k: x.get(k, "") for k in _CAMPI}
+    x = _con_mezzi({k: x.get(k, "") for k in _CAMPI})
     trovata = trova_cartella_del_cliente(archivio, x)
     if trovata is None:
         return archivio.salva_cartella(Cartella(uid=_uid_da(archivio, x["uid"]), nome=x["nome"] or "Cliente",
                                                 cliente=True, telefono=x["telefono"],
                                                 email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"],
-                                                campi=scrivi_campi(leggi_campi(x["campi"]))))
+                                                campi=scrivi_mezzi(leggi_mezzi(x["campi"]))))
     cambiata = False
     if x["uid"] and trovata.rif_clienti != x["uid"]:
         trovata.rif_clienti, cambiata = x["uid"], True
@@ -128,8 +137,9 @@ def cartella_del_cliente(archivio, x):
         piu_nuovo = int(x["agg"] or 0) > int(trovata.agg or 0)
     except ValueError:
         piu_nuovo = False
-    campi = aggiorna_campi(trovata.campi, leggi_campi(x["campi"])) if piu_nuovo else completa_campi(trovata.campi, x["campi"])
-    if campi != scrivi_campi(leggi_campi(trovata.campi)):
+    # le vetture: quelle nuove si aggiungono; per le altre i dati più recenti sostituiscono, i vecchi riempiono i vuoti
+    campi = unisci_mezzi(trovata.campi, x["campi"], piu_nuovo)
+    if campi != scrivi_mezzi(leggi_mezzi(trovata.campi)):
         trovata.campi, cambiata = campi, True
     return archivio.salva_cartella(trovata) if cambiata else trovata
 

@@ -28,8 +28,9 @@ _GIORNO = 24 * 3600 * 1000
 _RINNOVA_PRESENZA = 20 * 3600 * 1000
 
 
-# "agg" = l'ultima modifica del cliente (ms): gli altri dati più recenti sostituiscono quelli vecchi dell'altra app
-CAMPI_RUBRICA = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "agg")
+# "agg" = l'ultima modifica del cliente (ms): gli altri dati più recenti sostituiscono quelli vecchi dell'altra app.
+# Dal 12/12 le vetture del cliente (più d'una, separate da una riga vuota) viaggiano in "mezzi"; "campi" resta vuoto.
+CAMPI_RUBRICA = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "mezzi", "agg")
 # campi = gli altri dati del cliente, righe «Nome: valore» (es. «Targa: AB123CD»)
 
 # Intestazione dell'attività (stampe e PDF), uguale in tk-clienti e tk-note: viaggia nella rubrica con "agg"

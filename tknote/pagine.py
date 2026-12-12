@@ -285,7 +285,7 @@ class PaginaCartella(Pagina):
         self.b_preventivo.setVisible(c.cliente)
         percorso = a.percorso(c.padre)
         self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
-        if c.cliente and (c.telefono or c.email or c.indirizzo or c.campi.strip()):
+        if c.cliente and (c.telefono or c.email or c.indirizzo):
             self.corpo.addWidget(self._contatti(c))
         sotto = a.cartelle_in(self.cid)
         doc = a.documenti_in(self.cid)
@@ -345,24 +345,6 @@ class PaginaCartella(Pagina):
             else:
                 r.addWidget(mini("esterno", {"posta": "Scrivi", "mappa": "Apri la mappa"}[icona],
                                  lambda _=False, u=url: apri_url(u), stile="trasp"))
-            v.addLayout(r)
-        # gli altri dati del cliente (Vettura, Targa, Km…)
-        from tknote.campi_cliente import leggi_campi
-        for x in leggi_campi(c.campi):
-            if not x.valore.strip():
-                continue
-            r = QHBoxLayout()
-            r.setSpacing(10)
-            k = QLabel(x.nome)
-            k.setStyleSheet("font-size:13px; color:#64748b; font-weight:600;")
-            k.setMinimumWidth(90)
-            r.addWidget(k)
-            t = QLabel(x.valore)
-            t.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            t.setStyleSheet("font-size:14px; font-weight:700;")
-            r.addWidget(t, 1)
-            r.addWidget(mini("copia", "Copia", lambda _=False, y=x.valore: (copia_testo(y), self.ctx.avvisa("Copiato")),
-                             stile="trasp"))
             v.addLayout(r)
         # tutta l'intestazione insieme (nome, indirizzo con la posizione, telefono, email): per mandare una squadra
         from tknote.invia import condividi_cliente

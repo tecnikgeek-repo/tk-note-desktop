@@ -228,12 +228,6 @@ def dialogo_cartella(parent, c, titolo, imp=None):
     for w, t in ((tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
         w.setPlaceholderText(t)
         cv.addWidget(w)
-    from tknote.accettazione import EditorCampi, campi_da_mostrare, titolo_dati
-    from tknote.campi_cliente import leggi_campi, scrivi_campi
-    altri = campi_da_mostrare(imp, c.campi) if imp is not None else leggi_campi(c.campi)
-    cv.addWidget(titolo_sezione(titolo_dati(imp) if imp is not None else "Altri dati"))
-    editor = EditorCampi(altri)
-    cv.addWidget(editor)
     campi.setVisible(c.cliente)
     cliente.toggled.connect(campi.setVisible)
     d.corpo.addWidget(campi)
@@ -247,8 +241,6 @@ def dialogo_cartella(parent, c, titolo, imp=None):
             return
         c.nome, c.colore, c.cliente = nome.text().strip(), scelto["i"], cliente.isChecked()
         c.telefono, c.email, c.indirizzo = tel.text().strip(), mail.text().strip(), ind.text().strip()
-        if c.cliente:
-            c.campi = scrivi_campi(editor.campi)
         esito["ok"] = True
         d.accept()
     nome.returnPressed.connect(salva)

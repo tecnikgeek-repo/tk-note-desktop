@@ -184,15 +184,51 @@ def prove_accettazione(q, w, imp, a, foto=None):
     w.indietro()
 
     def ancora(d):
+        from PySide6.QtWidgets import QComboBox, QLabel
+        cb = d.findChild(QComboBox)
+        stato["vetture"] = [cb.itemText(i) for i in range(cb.count())] if cb else []
+        stato["storia"] = " ".join(l.text() for l in d.findChildren(QLabel) if l.text().startswith("Lavori già fatti"))
         e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
         e["Km"].setText("95.000")
         _premi(d, "Salva l'accettazione")
+    stato = {}
     _nel_dialogo(q, ancora)
     accettazione(w, c)
     w.indietro()
     stessi = [x for x in a.tutte_cartelle if x.nome == "Luca Verdi" and x.cestinata == 0]
     dati = {x.nome: x.valore for x in leggi_campi(stessi[0].campi)}
     ok(len(stessi) == 1 and dati.get("Km") == "95.000" and dati.get("Targa") == "CD456EF", "km aggiornati, una cartella")
+    ok(stato.get("vetture") == ["CD456EF · 80.000", "+ Aggiungi"] and "Tagliando" in stato.get("storia", ""),
+       f"la vettura si sceglie e si vedono i lavori già fatti ({stato})")
+    # terza accettazione: una vettura nuova si aggiunge all'archivio del cliente, nascosta nella sua cartella
+    from tknote.campi_cliente import leggi_mezzi
+
+    def nuova(d):
+        from PySide6.QtWidgets import QComboBox
+        cb = d.findChild(QComboBox)
+        cb.setCurrentIndex(cb.count() - 1)
+        q.processEvents()
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Targa"].setText("ZZ999ZZ")
+        e["Modello"].setText("Fiat Panda")
+        if foto:
+            d.grab().save(foto.replace(".png", "-vettura-nuova.png"))
+        _premi(d, "Salva l'accettazione")
+    _nel_dialogo(q, nuova)
+    accettazione(w, stessi[0])
+    w.indietro()
+    mezzi = leggi_mezzi(a.cartella(stessi[0].id).campi)
+    ok([m[0].valore for m in mezzi] == ["CD456EF", "ZZ999ZZ"], f"due vetture ({[m[0].valore for m in mezzi]})")
+
+    def guarda(d):
+        from PySide6.QtWidgets import QLabel
+        stato["storia"] = " ".join(l.text() for l in d.findChildren(QLabel) if l.text().startswith("Lavori già fatti"))
+        if foto:
+            d.grab().save(foto.replace(".png", "-vetture.png"))
+        _premi(d, "Annulla")
+    _nel_dialogo(q, guarda)
+    accettazione(w, a.cartella(stessi[0].id))
+    ok(stato["storia"].count("12/12/2026") == 2, f"due lavori già fatti sulla prima vettura ({stato['storia']!r})")
 
 
 if __name__ == "__main__":

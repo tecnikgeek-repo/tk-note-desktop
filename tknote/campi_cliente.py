@@ -64,6 +64,66 @@ def aggiorna_campi(miei, nuovi):
     return scrivi_campi(l)
 
 
+# ── le vetture del cliente (in generale gli oggetti su cui si lavora: vettura, caldaia, telefono…) ──
+# Un cliente può averne più d'una: nel campo "campi" della cartella ogni vettura è un gruppo di righe «Nome: valore»,
+# separato dagli altri da una riga vuota. Restano nascoste: si scelgono (o si aggiungono) nell'accettazione.
+# Una vettura si riconosce dal primo valore scritto (la targa): stessa targa = stessa vettura, anche fra le due app.
+
+def leggi_mezzi(testo):
+    """«Targa: AB123CD\\nKm: 1\\n\\nTarga: CD456EF» → due vetture. Quelle senza nessun valore si tolgono."""
+    import re
+    l = []
+    for blocco in re.split(r"\n\s*\n", (testo or "").replace("\r", "")):
+        m = leggi_campi(blocco)
+        if any(c.valore.strip() for c in m):
+            l.append(m)
+    return l
+
+
+def scrivi_mezzi(mezzi):
+    return "\n\n".join(scrivi_campi(m) for m in mezzi if any(c.valore.strip() for c in m))
+
+
+def chiave_mezzo(m):
+    """Il primo valore scritto, senza spazi, punti e trattini («AB 123 CD» = «ab123cd»)."""
+    import re
+    v = next((c.valore for c in m if c.valore.strip()), "")
+    return re.sub(r"[\s.\-]", "", v.lower())
+
+
+def nome_mezzo(m):
+    """«AB123CD · Fiat Panda»: i primi due valori scritti."""
+    return " · ".join([c.valore.strip() for c in m if c.valore.strip()][:2])
+
+
+def unisci_mezzi(miei, arrivati, vince_arrivato):
+    """Le vetture arrivate dall'altra app: quelle nuove si aggiungono; per quelle che ci sono già (stessa targa)
+    vince_arrivato = i valori arrivati sostituiscono (più recenti), altrimenti riempiono solo i vuoti."""
+    l = leggi_mezzi(miei)
+    for a in leggi_mezzi(arrivati):
+        i = next((k for k, m in enumerate(l) if chiave_mezzo(m) == chiave_mezzo(a)), -1)
+        if i < 0:
+            l.append(a)
+        else:
+            t = aggiorna_campi(scrivi_campi(l[i]), a) if vince_arrivato else completa_campi(scrivi_campi(l[i]), scrivi_campi(a))
+            l[i] = leggi_campi(t)
+    return scrivi_mezzi(l)
+
+
+def salva_mezzo(testo, indice, nuovo):
+    """L'accettazione salva la vettura: indice = quella scelta (i valori nuovi sostituiscono), None = nuova (se la
+    targa c'è già, si aggiorna quella)."""
+    l = leggi_mezzi(testo)
+    i = indice if indice is not None and 0 <= indice < len(l) else -1
+    if i < 0 and chiave_mezzo(nuovo):
+        i = next((k for k, m in enumerate(l) if chiave_mezzo(m) == chiave_mezzo(nuovo)), -1)
+    if i < 0:
+        l.append([Campo(c.nome, c.valore.strip()) for c in nuovo])
+    else:
+        l[i] = leggi_campi(aggiorna_campi(scrivi_campi(l[i]), nuovo))
+    return scrivi_mezzi(l)
+
+
 # ── intestazione dell'attività ──
 
 def leggi_intestazione(imp):

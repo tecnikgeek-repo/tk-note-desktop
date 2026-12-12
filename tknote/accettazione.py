@@ -4,10 +4,12 @@ dell'accettazione da stampare e far firmare. Porting di lib/schermate/accettazio
 
 Qui anche i dati del cliente da compilare (EditorCampi) e «La tua attività», l'intestazione delle stampe."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCompleter, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea,
+                               QVBoxLayout, QWidget)
 
-from tknote.campi_cliente import aggiorna_campi, leggi_campi, leggi_intestazione, salva_intestazione
+from tknote.campi_cliente import (leggi_campi, leggi_intestazione, leggi_mezzi, nome_mezzo, salva_intestazione,
+                                  salva_mezzo, scrivi_campi, scrivi_mezzi, chiave_mezzo)
+from tknote.conto import giorno_scritto
 from tknote.dati import Cartella, Nota
 from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
 from tknote.scheda import Campo, RigaScheda, Scheda
@@ -136,6 +138,21 @@ def _clienti(archivio):
             if c.cestinata == 0 and c.cliente and not archivio.cartella_nascosta(c.id)]
 
 
+def lavori_sul_mezzo(archivio, c, mezzo):
+    """Le schede di quella vettura nella cartella del cliente (la targa fra i loro dati), dalla più recente."""
+    import re
+    k = chiave_mezzo(mezzo)
+    if not k or c is None:
+        return []
+    l = []
+    for n in archivio.tutte_note:
+        if n.cartella == c.id and n.scheda and n.cestinata == 0:
+            s = Scheda.da_testo(n.testo)
+            if any(re.sub(r"[\s.\-]", "", x.valore.lower()) == k for x in s.campi):
+                l.append((n, s))
+    return sorted(l, key=lambda x: x[1].data, reverse=True)
+
+
 def accettazione(ctx, cartella=None):
     """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente."""
     from tknote.coppia import trova_cartella_del_cliente
@@ -161,8 +178,64 @@ def accettazione(ctx, cartella=None):
         comp.setFilterMode(Qt.MatchFlag.MatchContains)
         nome.setCompleter(comp)
     v.addWidget(titolo_sezione(titolo_dati(imp)))
-    editor = EditorCampi(campi_da_mostrare(imp, cartella.campi if cartella else ""))
+    # le vetture del cliente (nascoste nella sua cartella): se ne sceglie una, o se ne scrive una nuova
+    riga_mezzi = QWidget()
+    rm = QHBoxLayout(riga_mezzi)
+    rm.setContentsMargins(0, 0, 0, 0)
+    scelta = QComboBox()
+    rm.addWidget(scelta, 1)
+    stato["mezzi"] = []
+    togli = mini("cestino", "Togli dall'elenco del cliente", lambda: togli_mezzo(), "#cbd5e1", "ghost")
+    rm.addWidget(togli)
+    v.addWidget(riga_mezzi)
+    editor = EditorCampi(campi_da_mostrare(imp, ""))
     v.addWidget(editor)
+    storia = etichetta("", "sotto")
+    storia.setWordWrap(True)
+    v.addWidget(storia)
+
+    def indice():
+        i = scelta.currentIndex()
+        return i if 0 <= i < len(stato["mezzi"]) else None
+
+    def cambia_mezzo(*_):
+        i = indice()
+        editor.ridisegna(campi_da_mostrare(imp, scrivi_campi(stato["mezzi"][i]) if i is not None else ""))
+        togli.setVisible(i is not None)
+        fatti = lavori_sul_mezzo(a, stato["cliente"], stato["mezzi"][i]) if i is not None else []
+        righe = [f"{giorno_scritto(s.data)} · {s.nome}"
+                 + (" — " + ", ".join(" ".join(t for t in r.testi if t.strip()) for r in s.righe if not r.vuota)
+                    if any(not r.vuota for r in s.righe) else "") for _, s in fatti[:8]]
+        storia.setText(("Lavori già fatti:\n" + "\n".join(righe)) if righe else "")
+        storia.setVisible(bool(righe))
+
+    def carica_mezzi(c):
+        stato["mezzi"] = leggi_mezzi(c.campi if c else "")
+        scelta.blockSignals(True)
+        scelta.clear()
+        for m_ in stato["mezzi"]:
+            scelta.addItem(nome_mezzo(m_))
+        scelta.addItem("+ Aggiungi")
+        scelta.setCurrentIndex(0)
+        scelta.blockSignals(False)
+        riga_mezzi.setVisible(bool(stato["mezzi"]))
+        cambia_mezzo()
+
+    def togli_mezzo():
+        c, i = stato["cliente"], indice()
+        if c is None or i is None:
+            return
+        from tknote.grafica import conferma
+        if not conferma(d, f"Togliere {nome_mezzo(stato['mezzi'][i])}?",
+                        f"Non compare più fra quelli di {c.nome}. Le schede dei lavori già fatti restano nella "
+                        "cartella.", si="Togli"):
+            return
+        del stato["mezzi"][i]
+        c.campi = scrivi_mezzi(stato["mezzi"])
+        a.salva_cartella(c)
+        carica_mezzi(c)
+    scelta.currentIndexChanged.connect(cambia_mezzo)
+    carica_mezzi(cartella)
     stile = (f"QPlainTextEdit {{ background:transparent; border:1px solid {NAVY_3}; color:#fff;"
              f" border-radius:10px; padding:6px 8px; selection-background-color:{ACCENTO_2}; }}"
              f" QPlainTextEdit:focus {{ border-color:{ACCENTO_2}; }}")
@@ -191,7 +264,7 @@ def accettazione(ctx, cartella=None):
         tel.setText(c.telefono)
         mail.setText(c.email)
         ind.setText(c.indirizzo)
-        editor.ridisegna(campi_da_mostrare(imp, c.campi))
+        carica_mezzi(c)
 
     def scelto(testo):
         c = next((x for x in clienti if x.nome == testo), None)
@@ -221,7 +294,8 @@ def accettazione(ctx, cartella=None):
             c.email = mail.text().strip()
         if ind.text().strip():
             c.indirizzo = ind.text().strip()
-        c.campi = aggiorna_campi(c.campi, editor.campi)
+        # la vettura: quella scelta si aggiorna (i km cambiano), una nuova si aggiunge all'archivio del cliente
+        c.campi = salva_mezzo(c.campi, indice() if c is stato["cliente"] else None, editor.campi)
         a.salva_cartella(c)
         # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
         s = Scheda.da_modello(m)

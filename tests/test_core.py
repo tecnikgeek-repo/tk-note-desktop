@@ -189,12 +189,18 @@ def main():
                 json.dumps({"uid": "cli1", "campi": campi, "agg": str(agg)})))
         z = arriva("Targa: CD456EF\nKm: 80.000", 1)
         ok(z.campi == "Targa: CD456EF\nKm: 80.000", "altri dati arrivati")
-        z = arriva("Km: 50.000\nColore: rosso", 1)
+        z = arriva("Targa: CD 456 EF\nKm: 50.000\nColore: rosso", 1)
         ok(z.campi == "Targa: CD456EF\nKm: 80.000\nColore: rosso", "dati vecchi: riempiono solo i vuoti")
-        z = arriva("Km: 95.000", z.agg + 1000)
+        z = arriva("Targa: CD456EF\nKm: 95.000", z.agg + 1000)
         ok(z.campi == "Targa: CD456EF\nKm: 95.000\nColore: rosso", "dati più recenti: i km nuovi arrivano")
+        # le vetture viaggiano in «mezzi» (campi vuoto per le versioni di prima); una seconda si aggiunge
+        m = json.loads(coppia.cliente_coppia(z))
+        ok(m["campi"] == "" and m["mezzi"] == z.campi, "vetture in «mezzi»")
+        z = coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(json.dumps(
+            {"uid": "cli1", "mezzi": "Targa: ZZ999ZZ\nModello: Fiat Panda", "agg": "1"})))
+        ok(z.campi.endswith("\n\nTarga: ZZ999ZZ\nModello: Fiat Panda"), "seconda vettura aggiunta")
         prima = z.agg
-        ok(arriva("Km: 95.000", prima + 5000).agg == prima, "dati uguali: niente da salvare")
+        ok(arriva("Targa: CD456EF\nKm: 95.000", prima + 5000).agg == prima, "dati uguali: niente da salvare")
         ok(json.loads(coppia.cliente_coppia(z))["agg"] == str(z.agg), "l'ultima modifica viaggia")
         mem = {}
 
