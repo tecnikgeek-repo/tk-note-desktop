@@ -153,3 +153,9 @@ def righe_intestazione(i):
     contatti = " · ".join(x for x in (f"Tel. {v('telefono')}" if v("telefono") else "", v("email"), v("sito")) if x)
     righe = [", ".join(x for x in (v("indirizzo"), luogo) if x), fiscali, contatti, f"PEC {v('pec')}" if v("pec") else ""]
     return v("ragioneSociale"), [r for r in righe if r]
+
+
+def dato_della_visita(nome):
+    """I dati che cambiano a ogni visita (i km): scegliendo la vettura non si ripropongono, si riscrivono."""
+    import re
+    return bool(re.fullmatch(r"km|chilometri|chilometraggio|ore|ore motore|contaore", (nome or "").strip(), re.I))

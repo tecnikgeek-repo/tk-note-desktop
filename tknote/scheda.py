@@ -82,12 +82,16 @@ def _pulito(s):
 
 
 _DATA = re.compile(r"^\s*data\s*:\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$", re.I)
+_NUMERO = re.compile(r"^\s*numero\s*:\s*(.*?)\s*$", re.I)
 _CAMPO = re.compile(r"^([^:•]{1,40}):\s?(.*)$")
 
 
 class Scheda:
-    def __init__(self, nome, data=None, campi=None, colonne=None, nome_quantita="Quantità", righe=None, note=""):
+    def __init__(self, nome, data=None, campi=None, colonne=None, nome_quantita="Quantità", righe=None, note="",
+                 numero=""):
         self.nome = nome
+        # il numero dell'accettazione («12»): la scheda dei lavori che nasce da lei ha lo stesso; vuoto = senza
+        self.numero = numero
         self.data = data or date.today()
         self.campi = campi if campi is not None else []
         self.colonne = colonne if colonne is not None else ["Descrizione"]
@@ -110,6 +114,13 @@ class Scheda:
         return self.nome.strip().lower().startswith("accettazione")
 
     @property
+    def titolo(self):
+        """«Accettazione n. 12» / «Manutenzione auto n. 12»: il titolo con il numero (nella stampa e nel PDF)."""
+        if not self.numero.strip():
+            return self.nome.strip()
+        return f"{'Accettazione' if self.accettazione else self.nome.strip()} n. {self.numero.strip()}"
+
+    @property
     def oggetto(self):
         """Il primo campo compilato (la targa, il dispositivo…): dice di cosa è la scheda."""
         return next((c.valore.strip() for c in self.campi if c.valore.strip()), "")
@@ -122,6 +133,8 @@ class Scheda:
     @property
     def testo(self):
         righe = [_pulito(self.nome) or "Scheda lavori", f"Data: {giorno_scritto(self.data)}"]
+        if _pulito(self.numero):
+            righe.append(f"Numero: {_pulito(self.numero)}")
         righe += [f"{_pulito(c.nome)}: {_pulito(c.valore)}" for c in self.campi]
         righe += ["", "Righe: " + " | ".join([_pulito(c) for c in self.colonne] + [_pulito(self.nome_quantita), "Prezzo"])]
         righe += [self._riga(r) for r in self.righe if not r.vuota]
@@ -137,6 +150,8 @@ class Scheda:
         if cliente.strip():
             r.append(cliente.strip())
         r.append(f"Data: {giorno_scritto(self.data)}")
+        if self.numero.strip():
+            r.append(f"Numero: {self.numero.strip()}")
         r += [f"{c.nome}: {c.valore.strip()}" for c in self.campi if c.valore.strip()]
         r.append("")
         for x in self.righe:
@@ -172,6 +187,8 @@ class Scheda:
                         s.data = date(a, me, g)
                     except ValueError:
                         pass
+            elif _NUMERO.match(r):
+                s.numero = _NUMERO.match(r)[1]
             else:
                 m = _CAMPO.match(r)
                 if m:

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit  # noqa: E402
 from tknote import app as tkapp  # noqa: E402
 from tknote.dati import Cartella  # noqa: E402
 from tknote.editor import EditorNota  # noqa: E402
-from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, numero_da, numero_scritto, tutti_i_modelli  # noqa: E402
+from tknote.scheda import MODELLI_PRONTI, Campo, Modello, RigaScheda, Scheda, numero_da, numero_scritto, tutti_i_modelli  # noqa: E402
 from tknote.util import Settings  # noqa: E402
 
 ERRORI = []
@@ -47,6 +47,15 @@ def prove_dati():
     ok(r.colonne == ["Codice", "Descrizione"] and r.nome_quantita == "Quantità", "colonne rilette")
     ok(len(r.righe) == 2 and r.righe[1].quante == 4.5 and r.totale == 5300, "righe rilette")
     ok(r.testo == testo_tel, "riletto e riscritto uguale")
+    acc = Scheda("Accettazione · Manutenzione auto", data=date(2026, 12, 12), campi=[Campo("Targa", "AB123CD"),
+                 Campo("Numero di serie", "X1")], numero="12")
+    ok(acc.testo.split("\n")[:3] == ["Accettazione · Manutenzione auto", "Data: 12/12/2026", "Numero: 12"],
+       "numero scritto dopo la data, come il telefono")
+    r = Scheda.da_testo(acc.testo)
+    ok(r.numero == "12" and [c.nome for c in r.campi] == ["Targa", "Numero di serie"] and r.titolo == "Accettazione n. 12",
+       f"numero riletto ({r.numero}, {r.titolo})")
+    ok(Scheda("Manutenzione auto", numero="12").titolo == "Manutenzione auto n. 12"
+       and Scheda("Manutenzione auto").titolo == "Manutenzione auto", "titolo col numero")
     v = Scheda.da_modello(MODELLI_PRONTI[0])
     ok(Scheda.da_testo(v.testo).testo == v.testo and len(Scheda.da_testo(v.testo).righe) == 1, "scheda vuota")
     ok(numero_da("1.000") == 1000 and numero_da("1.5") == 1.5 and numero_da("2,25") == 2.25, "numeri scritti a mano")
@@ -189,6 +198,8 @@ def prove_accettazione(q, w, imp, a, foto=None):
         stato["vetture"] = [cb.itemText(i) for i in range(cb.count())] if cb else []
         stato["storia"] = " ".join(l.text() for l in d.findChildren(QLabel) if l.text().startswith("Lavori già fatti"))
         e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        stato["km_prima"] = e["Km"].text()
+        stato["numero"] = e["Numero"].text()
         e["Km"].setText("95.000")
         _premi(d, "Salva l'accettazione")
     stato = {}
@@ -200,6 +211,7 @@ def prove_accettazione(q, w, imp, a, foto=None):
     ok(len(stessi) == 1 and dati.get("Km") == "95.000" and dati.get("Targa") == "CD456EF", "km aggiornati, una cartella")
     ok(stato.get("vetture") == ["CD456EF · 80.000", "+ Aggiungi"] and "Tagliando" in stato.get("storia", ""),
        f"la vettura si sceglie e si vedono i lavori già fatti ({stato})")
+    ok(stato.get("km_prima") == "" and stato.get("numero") == "2", f"km vuoti e numero nuovo ({stato})")
     # terza accettazione: una vettura nuova si aggiunge all'archivio del cliente, nascosta nella sua cartella
     from tknote.campi_cliente import leggi_mezzi
 
@@ -229,6 +241,50 @@ def prove_accettazione(q, w, imp, a, foto=None):
     _nel_dialogo(q, guarda)
     accettazione(w, a.cartella(stessi[0].id))
     ok(stato["storia"].count("12/12/2026") == 2, f"due lavori già fatti sulla prima vettura ({stato['storia']!r})")
+
+    # numerazione: tre accettazioni = 1, 2, 3, ognuna col suo PDF
+    from tknote.accettazione import accettazioni, accettazioni_da_lavorare, scheda_da_accettazione
+    cid = stessi[0].id
+    acc = [x for x in accettazioni(a) if x[0].cartella == cid]
+    ok(sorted(s_.numero for _, s_ in acc) == ["1", "2", "3"], f"numeri 1, 2, 3 ({[s_.numero for _, s_ in acc]})")
+    pdf = sorted(x.nome for x in a.documenti_in(cid) if x.nome.startswith("Accettazione n."))
+    ok(len(pdf) == 3 and pdf[0] == "Accettazione n. 1 CD456EF.pdf", f"un PDF per accettazione ({pdf})")
+
+    # stesso numero = correzione: si sovrascrive, accettazione e PDF
+    def correggi(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Numero"].setText("1")
+        q.processEvents()
+        stato["ricaricata"] = d.findChildren(QPlainTextEdit)[1].toPlainText()
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        stato["spiega"] = " ".join(l.text() for l in d.findChildren(QLabel) if "salvando la correggi" in l.text())
+        e["Km"].setText("80.000")
+        d.findChildren(QPlainTextEdit)[0].setPlainText("Vibra a 120 all'ora")
+        _premi(d, "Salva l'accettazione")
+    from PySide6.QtWidgets import QLabel
+    _nel_dialogo(q, correggi)
+    accettazione(w, a.cartella(cid))
+    w.indietro()
+    acc = [x for x in accettazioni(a) if x[0].cartella == cid]
+    uno = [x for x in acc if x[1].numero == "1"]
+    ok(len(acc) == 3 and len(uno) == 1 and uno[0][1].note == "Vibra a 120 all'ora" and stato["spiega"],
+       f"stesso numero: corretta, non doppia ({len(acc)}, {stato['spiega']!r})")
+    ok(stato["ricaricata"] == "Tagliando\nControllo freni" and len(uno[0][1].righe) == 2,
+       f"scrivendo il numero si ricaricano i suoi dati ({stato['ricaricata']!r})")
+    pdf = sorted(x.nome for x in a.documenti_in(cid) if x.nome.startswith("Accettazione n."))
+    ok(len(pdf) == 3, f"PDF sovrascritto, non aggiunto ({pdf})")
+
+    # dall'accettazione la scheda dei lavori: stesso numero, stessa vettura, i lavori come righe
+    ok(len(accettazioni_da_lavorare(a, cid)) == 3, "tre accettazioni da lavorare")
+    n = scheda_da_accettazione(w, uno[0][0])
+    w.indietro()
+    s = S.da_testo(n.testo)
+    ok(not s.accettazione and s.numero == "1" and s.campi[0].valore == "CD456EF"
+       and [r.testi for r in s.righe if not r.vuota] and s.titolo.endswith("n. 1"),
+       f"scheda dei lavori n. 1 ({s.titolo}, {[r.testi for r in s.righe]})")
+    ok(len(accettazioni_da_lavorare(a, cid)) == 2, "la n. 1 non è più da lavorare")
+    ok(scheda_da_accettazione(w, uno[0][0]).id == n.id, "la seconda volta si apre la stessa scheda")
+    w.indietro()
 
 
 if __name__ == "__main__":

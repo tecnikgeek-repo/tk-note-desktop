@@ -520,6 +520,22 @@ class MainWindow(QMainWindow):
         """Scheda lavori col settore scelto (chiesto la prima volta)."""
         from tknote.scheda import Scheda
         from tknote.scheda_ui import modello_per_nuova
+        # dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
+        if cartella is not None:
+            from tknote.accettazione import accettazioni_da_lavorare, scheda_da_accettazione
+            from tknote.conto import giorno_scritto
+            from tknote.grafica import scegli
+            da = accettazioni_da_lavorare(self.archivio, cartella)
+            if da:
+                voci = [(str(i), "preventivo", " · ".join(p for p in (f"Dall'accettazione n. {s.numero}", s.oggetto,
+                                                                    giorno_scritto(s.data)) if p.strip()))
+                        for i, (_, s) in enumerate(da)]
+                k = scegli(self.finestra, "Scheda dei lavori", voci + [("vuota", "nota", "Scheda vuota")])
+                if k is None:
+                    return
+                if k != "vuota":
+                    scheda_da_accettazione(self, da[int(k)][0])
+                    return
         m = modello_per_nuova(self)
         if m is None:
             return

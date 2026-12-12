@@ -226,7 +226,7 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
         p.append("<hr style='border:0; height:1px; background:#cbd5e1; color:#cbd5e1;'><br>")
     p += [
          "<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
-         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.nome)}</div>",
+         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.titolo)}</div>",
          f"<div style='font-size:10.5pt;'>Data: {giorno_scritto(s.data)}</div></td>"]
     if cliente.strip():
         p.append("<td valign='top' align='right'><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
@@ -308,7 +308,7 @@ def pdf_scheda(s, percorso, cliente="", contatti=(), intestazione=None):
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
     printer.setOutputFileName(percorso)
-    printer.setDocName(s.nome)
+    printer.setDocName(s.titolo)
     _a4(printer)
     _documento(s, cliente, contatti, intestazione).print_(printer)
 
@@ -319,6 +319,33 @@ def _titoletto(t):
     l = QLabel(t.upper())
     l.setStyleSheet(f"color:{GRIGIO_500}; font-size:11px; font-weight:800; letter-spacing:1px; background:transparent;")
     return l
+
+
+def nome_file_scheda(s):
+    """Il nome del PDF: con il numero («Accettazione n. 12 AB123CD.pdf») resta lo stesso anche se si corregge, così il
+    PDF si sovrascrive; senza numero nome, oggetto e data come prima."""
+    pezzi = (s.titolo, s.oggetto) if s.numero.strip() else (s.nome, s.oggetto, giorno_scritto(s.data).replace("/", "-"))
+    pezzi = [p for p in pezzi if p.strip()]
+    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', " ", " ".join(pezzi))).strip() + ".pdf"
+
+
+def salva_pdf_scheda(ctx, nota, s):
+    """Il PDF della scheda nella cartella del cliente: se c'è già (stesso nome) si sovrascrive. True = aggiornato,
+    None = la nota non è in una cartella."""
+    a = ctx.archivio
+    c = a.cartella(nota.cartella) if nota.cartella else None
+    if c is None:
+        return None
+    nome = nome_file_scheda(s)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = os.path.join(tmp, nome)
+        pdf_scheda(s, f, c.nome, [c.telefono, c.email, c.indirizzo], leggi_intestazione(ctx.impostazioni))
+        uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == nome.lower()), None)
+        if uguale is not None:
+            a.sostituisci_documento(uguale, f)
+        else:
+            a.aggiungi_documento(c.id, nome, f)
+    return uguale is not None
 
 
 class PannelloScheda(QWidget):
@@ -377,6 +404,11 @@ class PannelloScheda(QWidget):
         bw = QWidget()
         bw.setStyleSheet("background:transparent;")
         bottoni = LayoutFluido(bw, 10)
+        if scheda.accettazione and nota.cartella:
+            from tknote.accettazione import scheda_lavori_numero
+            gia = scheda_lavori_numero(ctx.archivio, nota.cartella, scheda.numero)
+            bottoni.addWidget(pulsante("Apri la scheda dei lavori" if gia else "Crea la scheda dei lavori",
+                                       self.scheda_lavori, "attrezzi", "accento", "#ffffff"))
         bottoni.addWidget(pulsante("Manda al cliente", self.manda, "posta", "accento", "#ffffff"))
         bottoni.addWidget(pulsante("Stampa", self.stampa, "stampa"))
         bottoni.addWidget(pulsante("Salva il PDF nella cartella", self.salva_pdf, "pdf"))
@@ -390,7 +422,7 @@ class PannelloScheda(QWidget):
         s = self.s
         svuota(self.l_testata)
         riga = QHBoxLayout()
-        t = QLabel(s.nome.upper())
+        t = QLabel(s.titolo.upper())
         t.setStyleSheet(f"color:{self.colore}; font-size:12px; font-weight:900; letter-spacing:1px; background:transparent;")
         riga.addWidget(t)
         riga.addStretch(1)
@@ -545,17 +577,19 @@ class PannelloScheda(QWidget):
         return (c.nome if c else "", [c.telefono, c.email, c.indirizzo] if c else [])
 
     def _nome_file(self):
-        s = self.s
-        pezzi = [p for p in (s.nome, s.oggetto, giorno_scritto(s.data).replace("/", "-")) if p.strip()]
-        return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', " ", " ".join(pezzi))).strip() + ".pdf"
+        return nome_file_scheda(self.s)
+
+    def scheda_lavori(self):
+        from tknote.accettazione import scheda_da_accettazione
+        scheda_da_accettazione(self.ctx, self.nota)
 
     def stampa(self):
         try:
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-            printer.setDocName(self.s.nome)
+            printer.setDocName(self.s.titolo)
             _a4(printer)
             dlg = QPrintDialog(printer, self.ctx.finestra)
-            dlg.setWindowTitle(f"Stampa «{self.s.nome}»")
+            dlg.setWindowTitle(f"Stampa «{self.s.titolo}»")
             if dlg.exec() != QPrintDialog.DialogCode.Accepted:
                 return
             nome, contatti = self._cliente()
@@ -571,18 +605,9 @@ class PannelloScheda(QWidget):
                                       "riprova.")
             return
         try:
-            nome, contatti = self._cliente()
-            with tempfile.TemporaryDirectory() as tmp:
-                f = os.path.join(tmp, self._nome_file())
-                pdf_scheda(self.s, f, nome, contatti, leggi_intestazione(self.ctx.impostazioni))
-                # la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
-                a = self.ctx.archivio
-                uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == self._nome_file().lower()), None)
-                if uguale is not None:
-                    a.sostituisci_documento(uguale, f)
-                else:
-                    a.aggiungi_documento(c.id, self._nome_file(), f)
-            self.ctx.avvisa(f"PDF {'aggiornato' if uguale is not None else 'salvato'} nella cartella di {c.nome}")
+            # la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
+            aggiornato = salva_pdf_scheda(self.ctx, self.nota, self.s)
+            self.ctx.avvisa(f"PDF {'aggiornato' if aggiornato else 'salvato'} nella cartella di {c.nome}")
         except Exception:  # noqa: BLE001
             avviso(self.ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
 

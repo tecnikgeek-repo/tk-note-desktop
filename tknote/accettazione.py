@@ -1,6 +1,8 @@
 """Accettazione: quando un cliente arriva (la macchina entra in officina) si scrivono qui nome, contatti, i suoi
 dati (Vettura, Targa, Km…) e i lavori richiesti. La cartella del cliente nasce o si aggiorna, dentro c'è la scheda
 dell'accettazione da stampare e far firmare. Porting di lib/schermate/accettazione.dart: stesse regole.
+Ogni accettazione ha il suo numero: uno nuovo = un'accettazione (e un PDF) in più; lo stesso numero = la stessa
+accettazione corretta, il PDF si sovrascrive. Dall'accettazione nasce la scheda dei lavori, con lo stesso numero.
 
 Qui anche i dati del cliente da compilare (EditorCampi) e «La tua attività», l'intestazione delle stampe."""
 from PySide6.QtCore import Qt
@@ -8,7 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QHBoxLayout, QLabel, QLine
                                QVBoxLayout, QWidget)
 
 from tknote.campi_cliente import (leggi_campi, leggi_intestazione, leggi_mezzi, nome_mezzo, salva_intestazione,
-                                  salva_mezzo, scrivi_campi, scrivi_mezzi, chiave_mezzo)
+                                  salva_mezzo, scrivi_campi, scrivi_mezzi, chiave_mezzo, dato_della_visita)
 from tknote.conto import giorno_scritto
 from tknote.dati import Cartella, Nota
 from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
@@ -153,6 +155,97 @@ def lavori_sul_mezzo(archivio, c, mezzo):
     return sorted(l, key=lambda x: x[1].data, reverse=True)
 
 
+def accettazioni(archivio):
+    """Le accettazioni (anche quelle nel cestino: un numero già usato non si riusa)."""
+    l = []
+    for n in archivio.tutte_note:
+        if n.scheda:
+            s = Scheda.da_testo(n.testo)
+            if s.accettazione:
+                l.append((n, s))
+    return l
+
+
+def prossimo_numero(archivio):
+    """Il numero della prossima accettazione: uno più del più alto usato."""
+    alto = 0
+    for _, s in accettazioni(archivio):
+        try:
+            alto = max(alto, int(s.numero.strip()))
+        except ValueError:
+            pass
+    return str(alto + 1)
+
+
+def accettazione_numero(archivio, numero):
+    """L'accettazione con quel numero (fuori dal cestino), se c'è."""
+    numero = (numero or "").strip()
+    if not numero:
+        return None
+    return next((x for x in accettazioni(archivio) if x[0].cestinata == 0 and x[1].numero.strip() == numero), None)
+
+
+def scheda_lavori_numero(archivio, cartella, numero):
+    """La scheda dei lavori (non accettazione) di una cartella con quel numero."""
+    numero = (numero or "").strip()
+    if not numero:
+        return None
+    for n in archivio.tutte_note:
+        if n.scheda and n.cestinata == 0 and n.cartella == cartella:
+            s = Scheda.da_testo(n.testo)
+            if not s.accettazione and s.numero.strip() == numero:
+                return n
+    return None
+
+
+def accettazioni_da_lavorare(archivio, cartella):
+    """Le accettazioni di un cliente che non hanno ancora la loro scheda dei lavori, dalla più recente."""
+    l = [x for x in accettazioni(archivio) if x[0].cartella == cartella and x[0].cestinata == 0
+         and scheda_lavori_numero(archivio, cartella, x[1].numero) is None]
+    return sorted(l, key=lambda x: x[1].data, reverse=True)
+
+
+def scheda_da_accettazione(ctx, acc):
+    """La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come
+    righe. Se c'è già, si apre quella."""
+    from tknote.scheda_ui import modello_scelto, modelli
+    ar = ctx.archivio
+    a = Scheda.da_testo(acc.testo)
+    n = scheda_lavori_numero(ar, acc.cartella, a.numero)
+    if n is None:
+        m = modello_scelto(ctx.impostazioni) or modelli(ctx.impostazioni)[0]
+        s = Scheda.da_modello(m)
+        s.numero = a.numero
+        for c in s.campi:
+            x = next((k for k in a.campi if _chiave(k.nome) == _chiave(c.nome)), None)
+            if x is not None:
+                c.valore = x.valore
+        for x in a.campi:
+            if x.valore.strip() and not any(_chiave(k.nome) == _chiave(x.nome) for k in s.campi):
+                s.campi.append(Campo(x.nome, x.valore))
+        righe = []
+        for r in a.righe:
+            if r.vuota:
+                continue
+            testi = []
+            for col in s.colonne:
+                k = next((i for i, x in enumerate(a.colonne) if _chiave(x) == _chiave(col)), -1)
+                testi.append(r.testi[k] if 0 <= k < len(r.testi) else "")
+            # i lavori scritti in una colonna che la scheda non ha: nella prima, per non perderli
+            if all(not t.strip() for t in testi) and testi:
+                testi[0] = " ".join(t for t in r.testi if t.strip())
+            righe.append(RigaScheda(testi, r.quantita, r.prezzo))
+        if righe:
+            s.righe = righe
+        if a.note.strip():
+            s.note = f"Problema riferito dal cliente: {a.note.strip()}"
+        n = Nota(cartella=acc.cartella, colore=acc.colore, scheda=True)
+        n.testo = s.testo
+        ar.salva_nota(n)
+    ctx.apri_nota(n)
+    return n
+
+
 def accettazione(ctx, cartella=None):
     """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente."""
     from tknote.coppia import trova_cartella_del_cliente
@@ -166,6 +259,26 @@ def accettazione(ctx, cartella=None):
     area, v = _area(d)
 
     stato = {"cliente": cartella}
+    v.addWidget(titolo_sezione("Numero dell'accettazione"))
+    numero = QLineEdit(prossimo_numero(a))
+    numero.setPlaceholderText("Numero")
+    v.addWidget(numero)
+    spiega_numero = etichetta("", "sotto")
+    spiega_numero.setWordWrap(True)
+    v.addWidget(spiega_numero)
+
+    def cambia_numero(*_):
+        x = accettazione_numero(a, numero.text())
+        if x is None:
+            spiega_numero.setText("Una nuova ha il numero dopo l'ultimo. Lo stesso numero di una già fatta la corregge.")
+            return
+        cl = a.cartella(x[0].cartella) if x[0].cartella else None
+        spiega_numero.setText(f"C'è già l'accettazione n. {numero.text().strip()}{' di ' + cl.nome if cl else ''}: "
+                              "salvando la correggi (si sovrascrive, PDF compreso).")
+        if stato.get("caricata") != x[0].id:
+            stato["caricata"] = x[0].id
+            carica_accettazione(cl, x[1])
+    numero.textChanged.connect(cambia_numero)
     v.addWidget(titolo_sezione("Cliente"))
     nome, tel, mail, ind = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
     for w, t in ((nome, "Nome e cognome (o ragione sociale)"), (tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
@@ -200,7 +313,9 @@ def accettazione(ctx, cartella=None):
 
     def cambia_mezzo(*_):
         i = indice()
-        editor.ridisegna(campi_da_mostrare(imp, scrivi_campi(stato["mezzi"][i]) if i is not None else ""))
+        # i km (e gli altri dati della visita) restano vuoti: sono quelli di oggi, si riscrivono
+        dati = campi_da_mostrare(imp, scrivi_campi(stato["mezzi"][i]) if i is not None else "")
+        editor.ridisegna([Campo(x.nome) if dato_della_visita(x.nome) else x for x in dati])
         togli.setVisible(i is not None)
         fatti = lavori_sul_mezzo(a, stato["cliente"], stato["mezzi"][i]) if i is not None else []
         righe = [f"{giorno_scritto(s.data)} · {s.nome}"
@@ -274,6 +389,22 @@ def accettazione(ctx, cartella=None):
         nome.completer().activated.connect(scelto)
     if cartella is not None:
         riempi(cartella)
+
+    def carica_accettazione(cl, s):
+        """Lo stesso numero di una già fatta: si ricaricano i suoi dati, da correggere."""
+        if cl is not None:
+            riempi(cl)
+        k = chiave_mezzo(s.campi)
+        i = next((j for j, m_ in enumerate(stato["mezzi"]) if chiave_mezzo(m_) == k), None) if k else None
+        scelta.setCurrentIndex(i if i is not None else scelta.count() - 1)
+        dati = [Campo(x.nome, x.valore) for x in s.campi]
+        for x in campi_da_mostrare(imp, ""):
+            if not any(_chiave(x.nome) == _chiave(y.nome) for y in dati):
+                dati.append(x)
+        editor.ridisegna(dati)
+        problema.setPlainText(s.note)
+        lavori.setPlainText("\n".join(" ".join(t for t in r.testi if t.strip()) for r in s.righe if not r.vuota))
+    cambia_numero()
     esito = {"nota": None}
 
     def salva():
@@ -281,6 +412,8 @@ def accettazione(ctx, cartella=None):
         if not n_:
             errore.setText("Scrivi il nome del cliente.")
             return
+        num = numero.text().strip() or prossimo_numero(a)
+        gia = accettazione_numero(a, num)
         c = stato["cliente"]
         if c is None or _chiave(c.nome) != _chiave(n_):
             c = trova_cartella_del_cliente(a, {"nome": n_, "telefono": tel.text().strip()})
@@ -299,6 +432,7 @@ def accettazione(ctx, cartella=None):
         a.salva_cartella(c)
         # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
         s = Scheda.da_modello(m)
+        s.numero = num
         s.nome = f"Accettazione · {m.nome_scheda}"
         for campo in s.campi:
             x = next((k for k in editor.campi if _chiave(k.nome) == _chiave(campo.nome)), None)
@@ -314,10 +448,19 @@ def accettazione(ctx, cartella=None):
             s.righe = [RigaScheda([r if i == k else "" for i in range(len(s.colonne))]) for r in righe]
         # il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
         s.note = problema.toPlainText().strip()
-        n = Nota(cartella=c.id, colore=int(imp.value("colore_nuove", 2)), scheda=True)
+        # stesso numero = la stessa accettazione corretta: si sovrascrive, con il suo PDF
+        n = gia[0] if gia else Nota(cartella=c.id, colore=int(imp.value("colore_nuove", 2)), scheda=True)
+        n.cartella = c.id
         n.testo = s.testo
         a.salva_nota(n)
+        try:
+            from tknote.scheda_ui import salva_pdf_scheda
+            salva_pdf_scheda(ctx, n, s)
+        except Exception:  # noqa: BLE001
+            pass  # il PDF si rifà dalla scheda («Salva il PDF nella cartella»)
         esito["nota"] = n
+        esito["frase"] = f"Accettazione n. {num} {'corretta' if gia else 'salvata'} nella cartella di {c.nome}, " \
+                         "con il PDF"
         d.accept()
     _altezza(area, ctx.finestra)
     d.pulsanti([("Annulla", "ghost", d.reject), ("Salva l'accettazione", "accento", salva)])
@@ -325,7 +468,7 @@ def accettazione(ctx, cartella=None):
     d.exec()
     n = esito["nota"]
     if n is not None:
-        ctx.avvisa("Accettazione salvata nella cartella del cliente")
+        ctx.avvisa(esito.get("frase") or "Accettazione salvata nella cartella del cliente")
         ctx.apri_nota(n)
     return n
 
