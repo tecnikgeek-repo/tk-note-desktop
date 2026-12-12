@@ -105,6 +105,11 @@ class Scheda:
         return sum(r.importo for r in self.righe)
 
     @property
+    def accettazione(self):
+        """Scheda nata da «Nuova accettazione»: nella stampa c'è lo spazio per la firma del cliente."""
+        return self.nome.strip().lower().startswith("accettazione")
+
+    @property
     def oggetto(self):
         """Il primo campo compilato (la targa, il dispositivo…): dice di cosa è la scheda."""
         return next((c.valore.strip() for c in self.campi if c.valore.strip()), "")

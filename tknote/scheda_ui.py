@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QFrame, 
                                QWidget)
 
 from tknote import ACCENTO_SCURO
+from tknote.campi_cliente import leggi_intestazione
 from tknote.comuni import apri_url, copia_testo, svuota
 from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
 from tknote.grafica import GRIGIO_500, NAVY, ROSSO, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
@@ -211,9 +212,19 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
 
 # ── stampa e PDF ──
 
-def html_scheda(s, cliente="", contatti=()):
+def html_scheda(s, cliente="", contatti=(), intestazione=None):
+    from tknote.campi_cliente import righe_intestazione
     e = html.escape
-    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>",
+    i = intestazione or {}
+    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>"]
+    # intestazione dell'attività (Impostazioni → La tua attività)
+    attivita, righe_att = righe_intestazione(i)
+    if attivita or righe_att:
+        if attivita:
+            p.append(f"<div style='font-size:14pt; font-weight:bold;'>{e(attivita)}</div>")
+        p += [f"<div style='font-size:8.5pt; color:#475569;'>{e(r)}</div>" for r in righe_att]
+        p.append("<hr style='border:0; height:1px; background:#cbd5e1; color:#cbd5e1;'><br>")
+    p += [
          "<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
          f"<div style='font-size:20pt; font-weight:bold;'>{e(s.nome)}</div>",
          f"<div style='font-size:10.5pt;'>Data: {giorno_scritto(s.data)}</div></td>"]
@@ -230,6 +241,17 @@ def html_scheda(s, cliente="", contatti=()):
               f"{e(c.nome.upper())}</div><div style='font-size:11pt; font-weight:bold;'>{e(c.valore.strip())}</div></td>"
               for c in campi]
         p.append("</tr></table><br>")
+    # l'accettazione si stampa da riempire a penna: il problema del cliente, righe vuote, prezzi a zero in bianco
+    acc = s.accettazione
+    if acc:
+        p.append("<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>PROBLEMA RIFERITO DAL CLIENTE</div>"
+                 "<table width='100%' cellspacing='0' cellpadding='8' style='border:1px solid #cbd5e1;'><tr>"
+                 f"<td height='54' valign='top' style='font-size:10pt;'>{e(s.note.strip()).replace(chr(10), '<br>')}"
+                 "</td></tr></table><br>"
+                 "<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>LAVORI E RICAMBI</div>")
+
+    def prezzo(c):
+        return "" if acc and c == 0 else euro(c)
     p.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
              "<tr style='background:#f1f5f9; font-weight:bold;'>")
     p += [f"<td>{e(c)}</td>" for c in s.colonne]
@@ -242,22 +264,38 @@ def html_scheda(s, cliente="", contatti=()):
         p.append("<tr>" + "".join(f"<td style='border-bottom:1px solid #cbd5e1'>{e(r.testi[k] if k < len(r.testi) else '')}"
                                   "</td>" for k in range(len(s.colonne))))
         p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_scritto(r.quante)}</td>",
-              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{euro(r.prezzo)}</td>",
-              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{euro(r.importo)}</td></tr>"]
-    p.append("</table><br><table width='100%'><tr><td align='right'>"
-             f"<span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
-             f"&nbsp; Totale &nbsp;{euro(s.totale)} &nbsp;</span></td></tr></table>")
-    if s.note.strip():
+              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.prezzo)}</td>",
+              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.importo)}</td></tr>"]
+    piene = sum(1 for r in s.righe if not r.vuota)
+    vuote = (12 - piene if piene < 10 else 2) if acc else 0
+    p += ["<tr>" + "".join("<td height='18' style='border-bottom:1px solid #cbd5e1'>&nbsp;</td>"
+                           for _ in range(len(s.colonne) + 3)) + "</tr>"] * vuote
+    if acc and s.totale == 0:
+        # senza prezzi il totale resta in bianco, da scrivere a penna
+        p.append("</table><br><table width='100%'><tr><td></td><td width='240' style='border:1px solid #0f172a; "
+                 "font-size:14pt; font-weight:bold; padding:6px;'>&nbsp;Totale</td></tr></table>")
+    else:
+        p.append("</table><br><table width='100%'><tr><td align='right'>"
+                 f"<span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
+                 f"&nbsp; Totale &nbsp;{euro(s.totale)} &nbsp;</span></td></tr></table>")
+    if not acc and s.note.strip():
         p.append("<br><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>NOTE</div>"
                  f"<div style='font-size:10pt;'>{e(s.note.strip()).replace(chr(10), '<br>')}</div>")
+    if s.accettazione:
+        # l'accettazione si firma: il cliente lascia il veicolo (o l'oggetto) per i lavori scritti sopra
+        p.append("<br><br><br><table width='100%'><tr><td></td><td width='240' align='center'>"
+                 "<div style='border-top:1px solid #0f172a;'>&nbsp;</div>"
+                 "<div style='font-size:8.5pt; color:#475569;'>Firma del cliente per accettazione</div></td></tr></table>")
+    piede = [f"IBAN {i['iban'].strip()}" if str(i.get("iban") or "").strip() else "", str(i.get("noteFooter") or "").strip()]
+    p += [f"<br><div style='font-size:8.5pt; color:#475569;'>{e(r).replace(chr(10), '<br>')}</div>" for r in piede if r]
     p.append("</body></html>")
     return "".join(p)
 
 
-def _documento(s, cliente, contatti):
+def _documento(s, cliente, contatti, intestazione=None):
     doc = QTextDocument()
     doc.setDocumentMargin(0)
-    doc.setHtml(html_scheda(s, cliente, contatti))
+    doc.setHtml(html_scheda(s, cliente, contatti, intestazione))
     return doc
 
 
@@ -266,13 +304,13 @@ def _a4(printer):
                                       QMarginsF(14, 14, 14, 14), QPageLayout.Unit.Millimeter))
 
 
-def pdf_scheda(s, percorso, cliente="", contatti=()):
+def pdf_scheda(s, percorso, cliente="", contatti=(), intestazione=None):
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
     printer.setOutputFileName(percorso)
     printer.setDocName(s.nome)
     _a4(printer)
-    _documento(s, cliente, contatti).print_(printer)
+    _documento(s, cliente, contatti, intestazione).print_(printer)
 
 
 # ── pannello ──
@@ -327,7 +365,8 @@ class PannelloScheda(QWidget):
         nf = QFrame(objectName="cardfissa")
         nv = QVBoxLayout(nf)
         nv.setContentsMargins(16, 12, 16, 12)
-        nv.addWidget(_titoletto("Note (garanzia, prossimo controllo…)"))
+        nv.addWidget(_titoletto("Problema riferito dal cliente" if scheda.accettazione
+                                else "Note (garanzia, prossimo controllo…)"))
         self.e_note = QPlainTextEdit(scheda.note)
         self.e_note.setFixedHeight(80)
         self.e_note.textChanged.connect(self._note)
@@ -520,7 +559,7 @@ class PannelloScheda(QWidget):
             if dlg.exec() != QPrintDialog.DialogCode.Accepted:
                 return
             nome, contatti = self._cliente()
-            _documento(self.s, nome, contatti).print_(printer)
+            _documento(self.s, nome, contatti, leggi_intestazione(self.ctx.impostazioni)).print_(printer)
             self.ctx.avvisa("Mandata alla stampante")
         except Exception:  # noqa: BLE001
             avviso(self.ctx.finestra, "Non sono riuscito a stampare la scheda. Riprova.")
@@ -535,9 +574,15 @@ class PannelloScheda(QWidget):
             nome, contatti = self._cliente()
             with tempfile.TemporaryDirectory() as tmp:
                 f = os.path.join(tmp, self._nome_file())
-                pdf_scheda(self.s, f, nome, contatti)
-                self.ctx.archivio.aggiungi_documento(c.id, self._nome_file(), f)
-            self.ctx.avvisa(f"PDF salvato nella cartella di {c.nome}")
+                pdf_scheda(self.s, f, nome, contatti, leggi_intestazione(self.ctx.impostazioni))
+                # la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
+                a = self.ctx.archivio
+                uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == self._nome_file().lower()), None)
+                if uguale is not None:
+                    a.sostituisci_documento(uguale, f)
+                else:
+                    a.aggiungi_documento(c.id, self._nome_file(), f)
+            self.ctx.avvisa(f"PDF {'aggiornato' if uguale is not None else 'salvato'} nella cartella di {c.nome}")
         except Exception:  # noqa: BLE001
             avviso(self.ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
 

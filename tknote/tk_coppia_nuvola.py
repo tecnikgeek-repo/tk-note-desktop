@@ -28,7 +28,14 @@ _GIORNO = 24 * 3600 * 1000
 _RINNOVA_PRESENZA = 20 * 3600 * 1000
 
 
-CAMPI_RUBRICA = ("uid", "rif", "nome", "telefono", "email", "indirizzo")
+# "agg" = l'ultima modifica del cliente (ms): gli altri dati più recenti sostituiscono quelli vecchi dell'altra app
+CAMPI_RUBRICA = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "agg")
+# campi = gli altri dati del cliente, righe «Nome: valore» (es. «Targa: AB123CD»)
+
+# Intestazione dell'attività (stampe e PDF), uguale in tk-clienti e tk-note: viaggia nella rubrica con "agg"
+# (ultima modifica in ms) e vince la più recente, fra le due app e fra i dispositivi.
+CAMPI_INTESTAZIONE = ("ragioneSociale", "indirizzo", "cap", "citta", "provincia", "piva", "codiceFiscale",
+                      "telefono", "email", "pec", "sito", "iban", "noteFooter")
 
 
 def impronta_coppia(testo):
@@ -333,17 +340,26 @@ class CoppiaNuvola:
             self._rubrica(files, *rubrica)
         return eseguiti
 
-    def _rubrica(self, files, mia, arriva):
+    def _rubrica(self, files, mia, arriva, intestazione=None, nuova_intestazione=None):
         """mia() → i miei clienti (CAMPI_RUBRICA); arriva(cliente, nuovo): nuovo = mai visto qui, si crea se manca;
-        già visto: si collega e si completa solo se c'è ancora (se l'utente l'ha cancellato qui non torna)."""
+        già visto: si collega e si completa solo se c'è ancora (se l'utente l'ha cancellato qui non torna).
+        intestazione() → la mia intestazione (CAMPI_INTESTAZIONE + "agg"); nuova_intestazione(i): ne è arrivata
+        una più recente, si salva così com'è."""
         def t(f):
             return ms(f["modifiedTime"])
         visti = set(_elenco(_leggi(self.memoria, "coppia_rubrica_visti")))
+        arrivate = []
+
+        def prendi_intestazione(j):
+            x = j.get("intestazione") if isinstance(j, dict) else None
+            if isinstance(x, dict):
+                arrivate.append({k: str(x.get(k) or "").strip() for k in (*CAMPI_INTESTAZIONE, "agg")})
         # i «visti» degli altri miei dispositivi
         mio = next((f for f in files if f["name"] == self._mia_rubrica), None)
         if mio and str(t(mio)) != _leggi(self.memoria, "coppia_rubrica_mia_t"):
             try:
                 j = json.loads(self.casella.leggi_coppia(mio).decode("utf-8"))
+                prendi_intestazione(j)
                 if isinstance(j, dict) and isinstance(j.get("visti"), list):
                     visti.update(str(x) for x in j["visti"])
                 self.memoria.setValue("coppia_rubrica_mia_t", str(t(mio)))
@@ -355,6 +371,7 @@ class CoppiaNuvola:
             tutto = True
             try:
                 j = json.loads(self.casella.leggi_coppia(sua).decode("utf-8"))
+                prendi_intestazione(j)
                 clienti = j["clienti"] if isinstance(j, dict) and str(j.get("formato")) == "1"                     and isinstance(j.get("clienti"), list) else []
                 for c in clienti:
                     if not isinstance(c, dict):
@@ -373,10 +390,29 @@ class CoppiaNuvola:
                 self.memoria.setValue("coppia_rubrica_sua_t", str(t(sua)))
         elenco = sorted(visti)
         self.memoria.setValue("coppia_rubrica_visti", json.dumps(elenco))
+        if intestazione is not None and nuova_intestazione is not None:
+            def agg(x):
+                try:
+                    return int(str((x or {}).get("agg") or "0"))
+                except ValueError:
+                    return 0
+            migliore, valore = None, agg(intestazione())
+            for x in arrivate:
+                if agg(x) > valore:
+                    migliore, valore = x, agg(x)
+            if migliore is not None:
+                try:
+                    nuova_intestazione(migliore)
+                except Exception:  # noqa: BLE001
+                    pass
         # la mia rubrica: si riscrive solo se è cambiata
-        contenuto = json.dumps({"formato": 1, "app": self.app,
-                                "clienti": [{k: str(c.get(k) or "") for k in CAMPI_RUBRICA} for c in mia()],
-                                "visti": elenco}, ensure_ascii=False)
+        dati = {"formato": 1, "app": self.app,
+                "clienti": [{k: str(c.get(k) or "") for k in CAMPI_RUBRICA} for c in mia()],
+                "visti": elenco}
+        mia_int = intestazione() if intestazione is not None else None
+        if mia_int and str(mia_int.get("agg") or "0") not in ("", "0"):
+            dati["intestazione"] = {k: str(mia_int.get(k) or "") for k in (*CAMPI_INTESTAZIONE, "agg")}
+        contenuto = json.dumps(dati, ensure_ascii=False)
         firma = impronta_coppia(contenuto)
         if mio is None or _leggi(self.memoria, "coppia_rubrica_firma") != firma:
             self.casella.carica_coppia(self._mia_rubrica, contenuto.encode("utf-8"), mio)

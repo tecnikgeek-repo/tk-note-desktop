@@ -189,9 +189,9 @@ def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove l
     return esito["v"]
 
 
-def dialogo_cartella(parent, c, titolo):
-    """Nome, colore, «È un cliente» e contatti. Vero se confermato (c è già aggiornata)."""
-    d = TkDialog(parent, 440)
+def dialogo_cartella(parent, c, titolo, imp=None):
+    """Nome, colore, «È un cliente», contatti e altri dati del cliente. Vero se confermato (c è già aggiornata)."""
+    d = TkDialog(parent, 480)
     d.testa(None, titolo)
     nome = QLineEdit(c.nome)
     nome.setPlaceholderText("Nome")
@@ -228,6 +228,12 @@ def dialogo_cartella(parent, c, titolo):
     for w, t in ((tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
         w.setPlaceholderText(t)
         cv.addWidget(w)
+    from tknote.accettazione import EditorCampi, campi_da_mostrare, titolo_dati
+    from tknote.campi_cliente import leggi_campi, scrivi_campi
+    altri = campi_da_mostrare(imp, c.campi) if imp is not None else leggi_campi(c.campi)
+    cv.addWidget(titolo_sezione(titolo_dati(imp) if imp is not None else "Altri dati"))
+    editor = EditorCampi(altri)
+    cv.addWidget(editor)
     campi.setVisible(c.cliente)
     cliente.toggled.connect(campi.setVisible)
     d.corpo.addWidget(campi)
@@ -241,6 +247,8 @@ def dialogo_cartella(parent, c, titolo):
             return
         c.nome, c.colore, c.cliente = nome.text().strip(), scelto["i"], cliente.isChecked()
         c.telefono, c.email, c.indirizzo = tel.text().strip(), mail.text().strip(), ind.text().strip()
+        if c.cliente:
+            c.campi = scrivi_campi(editor.campi)
         esito["ok"] = True
         d.accept()
     nome.returnPressed.connect(salva)
@@ -576,9 +584,10 @@ def azioni_cartella(ctx, parent, c, pos=None):
 
     def modifica():
         copia = Cartella(**{k: getattr(c, k) for k in ("nome", "id", "uid", "agg", "padre", "colore", "cliente",
-                                                         "telefono", "email", "indirizzo", "creata", "cestinata")})
-        if dialogo_cartella(ctx.finestra, copia, "Modifica cartella"):
-            for k in ("nome", "colore", "cliente", "telefono", "email", "indirizzo"):
+                                                         "telefono", "email", "indirizzo", "creata", "cestinata",
+                                                         "rif_clienti", "campi")})
+        if dialogo_cartella(ctx.finestra, copia, "Modifica cartella", ctx.impostazioni):
+            for k in ("nome", "colore", "cliente", "telefono", "email", "indirizzo", "campi"):
                 setattr(c, k, getattr(copia, k))
             a.salva_cartella(c)
 

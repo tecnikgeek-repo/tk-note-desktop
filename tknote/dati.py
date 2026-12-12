@@ -45,26 +45,28 @@ class Cartella:
     TABELLA = "cartelle"
 
     def __init__(self, nome="", id=0, uid="", agg=0, padre=None, colore=1, cliente=False, telefono="", email="",
-                 indirizzo="", creata=0, cestinata=0, rif_clienti=""):
+                 indirizzo="", creata=0, cestinata=0, rif_clienti="", campi=""):
         self.id, self.uid, self.agg, self.padre = id, uid, agg, padre
         self.rif_clienti = rif_clienti  # uid del cliente legato in tk-clienti (coppia); vuoto = non ancora legata
         self.nome, self.colore, self.cliente = nome, colore, cliente
         self.telefono, self.email, self.indirizzo = telefono, email, indirizzo
         self.creata, self.cestinata = creata, cestinata
+        self.campi = campi  # gli altri dati del cliente (Vettura, Targa, Km…), righe «Nome: valore»
 
     @classmethod
     def da_mappa(cls, m):
         return cls(id=m["id"], uid=m.get("uid") or "", agg=m.get("agg") or 0, padre=m.get("padre"),
                    nome=m["nome"], colore=m["colore"], cliente=m["cliente"] == 1, telefono=m["telefono"],
                    email=m["email"], indirizzo=m["indirizzo"], creata=m["creata"], cestinata=m["cestinata"],
-                   rif_clienti=m.get("rif_clienti") or "")
+                   rif_clienti=m.get("rif_clienti") or "", campi=m.get("campi") or "")
 
     @property
     def mappa(self):
         m = {"id": self.id} if self.id > 0 else {}
         m.update(uid=self.uid, agg=self.agg, padre=self.padre, nome=self.nome, colore=self.colore,
                  cliente=1 if self.cliente else 0, telefono=self.telefono, email=self.email,
-                 indirizzo=self.indirizzo, creata=self.creata, cestinata=self.cestinata, rif_clienti=self.rif_clienti)
+                 indirizzo=self.indirizzo, creata=self.creata, cestinata=self.cestinata, rif_clienti=self.rif_clienti,
+                 campi=self.campi)
         return m
 
 
@@ -224,6 +226,12 @@ def apri_database(percorso):
         # coppia con tk-clienti: l'uid del cliente legato alla cartella
         db.execute("ALTER TABLE cartelle ADD COLUMN rif_clienti TEXT NOT NULL DEFAULT ''")
         db.execute("PRAGMA user_version = 3")
+        db.commit()
+        versione = 3
+    if versione < 4:
+        # gli altri dati del cliente nella sua cartella (Vettura, Targa, Km…), per l'accettazione
+        db.execute("ALTER TABLE cartelle ADD COLUMN campi TEXT NOT NULL DEFAULT ''")
+        db.execute("PRAGMA user_version = 4")
         db.commit()
     return db
 

@@ -205,6 +205,8 @@ def testo_cliente(c):
         righe.append(f"Telefono: {c.telefono}")
     if c.email:
         righe.append(f"Email: {c.email}")
+    from tknote.campi_cliente import leggi_campi
+    righe += [f"{x.nome}: {x.valore.strip()}" for x in leggi_campi(getattr(c, "campi", "")) if x.valore.strip()]
     if c.indirizzo:
         righe.append(f"Posizione: {url_mappa(c.indirizzo)}")
     return "\n".join(righe)

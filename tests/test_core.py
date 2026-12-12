@@ -183,6 +183,19 @@ def main():
         y = coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(json.dumps({"uid": "cli1", "nome": "Altro"})))
         ok(y.id == x.id and y.nome == "Gino Verdi", "ritrovata dal legame, il nome scritto qui resta")
         ok(Cartella.da_mappa({**x.mappa, "id": 0}).rif_clienti == "cli1", "il legame si sincronizza")
+        # altri dati: i più recenti sostituiscono, i vecchi riempiono solo i vuoti, uguali = niente rimbalzi
+        def arriva(campi, agg):
+            return coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(
+                json.dumps({"uid": "cli1", "campi": campi, "agg": str(agg)})))
+        z = arriva("Targa: CD456EF\nKm: 80.000", 1)
+        ok(z.campi == "Targa: CD456EF\nKm: 80.000", "altri dati arrivati")
+        z = arriva("Km: 50.000\nColore: rosso", 1)
+        ok(z.campi == "Targa: CD456EF\nKm: 80.000\nColore: rosso", "dati vecchi: riempiono solo i vuoti")
+        z = arriva("Km: 95.000", z.agg + 1000)
+        ok(z.campi == "Targa: CD456EF\nKm: 95.000\nColore: rosso", "dati più recenti: i km nuovi arrivano")
+        prima = z.agg
+        ok(arriva("Km: 95.000", prima + 5000).agg == prima, "dati uguali: niente da salvare")
+        ok(json.loads(coppia.cliente_coppia(z))["agg"] == str(z.agg), "l'ultima modifica viaggia")
         mem = {}
 
         class M:

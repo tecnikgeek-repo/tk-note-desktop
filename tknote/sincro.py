@@ -545,7 +545,7 @@ class Sincronizzatore:
             x = Cartella.da_mappa({**r, "id": 0, "padre": None})
             if c is not None:
                 for campo in ("nome", "colore", "cliente", "telefono", "email", "indirizzo", "creata", "cestinata",
-                              "rif_clienti", "agg"):
+                              "rif_clienti", "campi", "agg"):
                     setattr(c, campo, getattr(x, campo))
             else:
                 a.scrivi_riga(x)

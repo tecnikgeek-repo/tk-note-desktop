@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TKNOTE_DATA"] = tempfile.mkdtemp(prefix="tknote-scheda-")
 
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QDateEdit, QLineEdit  # noqa: E402
+from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit  # noqa: E402
 
 from tknote import app as tkapp  # noqa: E402
 from tknote.dati import Cartella  # noqa: E402
@@ -74,7 +74,7 @@ def prove_gui(foto=None):
     ed = w._pagina_attuale()
     ok(isinstance(ed, EditorNota) and ed.scheda is not None, "si apre la scheda")
     p = ed.pannello
-    campi = [e for e in p.testata.findChildren(QLineEdit) if not isinstance(e.parent(), QDateEdit)]
+    campi = [e for e in p.testata.findChildren(QLineEdit) if not isinstance(e.parent(), QAbstractSpinBox)]
     ok(len(campi) == 3, f"tre campi dell'officina ({len(campi)})")
     QTest.keyClicks(campi[0], "AB123CD")
     QTest.keyClicks(campi[1], "Fiat Panda 1.2")
@@ -107,7 +107,92 @@ def prove_gui(foto=None):
         w.grab().save(foto)
         print("foto:", foto)
     w.indietro()
+    prove_accettazione(q, w, imp, a, foto)
     w.close()
+
+
+def _nel_dialogo(q, fai):
+    """fai(d) appena si apre la finestra modale (exec blocca: si entra col timer)."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    def prova(n=0):
+        d = QApplication.activeModalWidget()
+        if d is None and n < 50:
+            QTimer.singleShot(50, lambda: prova(n + 1))
+        elif d is not None:
+            fai(d)
+    QTimer.singleShot(50, prova)
+
+
+def _premi(d, testo):
+    from PySide6.QtWidgets import QPushButton
+    next(b for b in d.findChildren(QPushButton) if b.text() == testo).click()
+
+
+def prove_accettazione(q, w, imp, a, foto=None):
+    from PySide6.QtWidgets import QPlainTextEdit
+    from tknote.accettazione import accettazione, la_tua_attivita
+    from tknote.campi_cliente import leggi_campi, leggi_intestazione
+    from tknote.scheda import Scheda as S
+    from tknote.scheda_ui import html_scheda
+
+    def attivita(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Nome dell'attività (es. Officina Rossi)"].setText("Officina Bianchi")
+        e["Partita IVA"].setText("01234567890")
+        e["Città"].setText("Napoli")
+        _premi(d, "Salva")
+    _nel_dialogo(q, attivita)
+    la_tua_attivita(w)
+    i = leggi_intestazione(imp)
+    ok(i["ragioneSociale"] == "Officina Bianchi" and i["piva"] == "01234567890" and i["agg"], "attività salvata")
+
+    def compila(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Nome e cognome (o ragione sociale)"].setText("Luca Verdi")
+        e["Telefono"].setText("000 1111111")
+        e["Targa"].setText("CD456EF")
+        e["Km"].setText("80.000")
+        d.findChildren(QPlainTextEdit)[0].setPlainText("Vibra in autostrada")
+        d.findChildren(QPlainTextEdit)[1].setPlainText("Tagliando\nControllo freni")
+        if foto:
+            from PySide6.QtWidgets import QScrollArea
+            ar = d.findChild(QScrollArea)
+            d.grab().save(foto.replace(".png", "-accettazione.png"))
+            ar.verticalScrollBar().setValue(ar.verticalScrollBar().maximum())
+            q.processEvents()
+            d.grab().save(foto.replace(".png", "-accettazione2.png"))
+        _premi(d, "Salva l'accettazione")
+    _nel_dialogo(q, compila)
+    n = accettazione(w)
+    c = next((x for x in a.tutte_cartelle if x.nome == "Luca Verdi"), None)
+    ok(c is not None and c.cliente and c.telefono == "000 1111111", "l'accettazione crea il cliente")
+    dati = {x.nome: x.valore for x in leggi_campi(c.campi)} if c else {}
+    ok(dati.get("Targa") == "CD456EF" and dati.get("Km") == "80.000", f"dati del cliente salvati ({dati})")
+    s = S.da_testo(n.testo) if n else None
+    ok(n is not None and n.cartella == c.id and s.accettazione and len(s.righe) == 2
+       and s.campi[0].valore == "CD456EF" and s.note == "Vibra in autostrada", "scheda dell'accettazione nella cartella")
+    h = html_scheda(s, c.nome, (), leggi_intestazione(imp)) if s else ""
+    ok("Officina Bianchi" in h and "P. IVA 01234567890" in h and "Firma del cliente" in h, "stampa con intestazione e firma")
+    ok("PROBLEMA RIFERITO DAL CLIENTE" in h and "Vibra in autostrada" in h and h.count("height='18'") >= 10 * 5
+       and "0,00" not in h, "foglio da riempire: problema, righe vuote, prezzi in bianco")
+    if foto and s:
+        from tknote.scheda_ui import pdf_scheda
+        pdf_scheda(s, foto.replace(".png", "-accettazione.pdf"), c.nome, ["000 1111111"], leggi_intestazione(imp))
+    # seconda accettazione dello stesso cliente: i km nuovi sostituiscono i vecchi, niente cartella doppia
+    w.indietro()
+
+    def ancora(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Km"].setText("95.000")
+        _premi(d, "Salva l'accettazione")
+    _nel_dialogo(q, ancora)
+    accettazione(w, c)
+    w.indietro()
+    stessi = [x for x in a.tutte_cartelle if x.nome == "Luca Verdi" and x.cestinata == 0]
+    dati = {x.nome: x.valore for x in leggi_campi(stessi[0].campi)}
+    ok(len(stessi) == 1 and dati.get("Km") == "95.000" and dati.get("Targa") == "CD456EF", "km aggiornati, una cartella")
 
 
 if __name__ == "__main__":

@@ -46,7 +46,7 @@ def contatta(ctx, telefono):
         apri_url(f"https://api.whatsapp.com/send?phone={numero_whatsapp(telefono)}")
 
 
-_CAMPI = ("uid", "rif", "nome", "telefono", "email", "indirizzo")
+_CAMPI = ("uid", "rif", "nome", "telefono", "email", "indirizzo", "campi", "agg")
 
 
 def leggi_cliente_coppia(t):
@@ -60,7 +60,8 @@ def leggi_cliente_coppia(t):
 def cliente_coppia(c):
     """uid = la cartella qui, rif = il cliente in tk-clienti (se si conosce già)."""
     return json.dumps({"uid": c.uid, "rif": c.rif_clienti, "nome": c.nome.strip(), "telefono": c.telefono,
-                       "email": c.email, "indirizzo": c.indirizzo}, ensure_ascii=False)
+                       "email": c.email, "indirizzo": c.indirizzo, "campi": c.campi, "agg": str(c.agg)},
+                      ensure_ascii=False)
 
 
 def _normale(s):
@@ -104,14 +105,16 @@ def unisci_doppioni(archivio):
 def cartella_del_cliente(archivio, x):
     """La cartella del cliente: prima il legame (uid), poi lo stesso nome (prima quelle dei clienti), poi lo stesso
     telefono, altrimenti una nuova. Il legame col cliente si ricorda. I contatti che mancano si completano con quelli
-    arrivati, quelli scritti qui non si toccano."""
+    arrivati, quelli scritti qui non si toccano; gli altri dati più recenti di quelli di qui sostituiscono i vecchi."""
+    from tknote.campi_cliente import aggiorna_campi, completa_campi, leggi_campi, scrivi_campi
     from tknote.dati import Cartella
     x = {k: x.get(k, "") for k in _CAMPI}
     trovata = trova_cartella_del_cliente(archivio, x)
     if trovata is None:
         return archivio.salva_cartella(Cartella(uid=_uid_da(archivio, x["uid"]), nome=x["nome"] or "Cliente",
                                                 cliente=True, telefono=x["telefono"],
-                                                email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"]))
+                                                email=x["email"], indirizzo=x["indirizzo"], rif_clienti=x["uid"],
+                                                campi=scrivi_campi(leggi_campi(x["campi"]))))
     cambiata = False
     if x["uid"] and trovata.rif_clienti != x["uid"]:
         trovata.rif_clienti, cambiata = x["uid"], True
@@ -121,6 +124,13 @@ def cartella_del_cliente(archivio, x):
         if not getattr(trovata, k) and x[k]:
             setattr(trovata, k, x[k])
             cambiata = True
+    try:
+        piu_nuovo = int(x["agg"] or 0) > int(trovata.agg or 0)
+    except ValueError:
+        piu_nuovo = False
+    campi = aggiorna_campi(trovata.campi, leggi_campi(x["campi"])) if piu_nuovo else completa_campi(trovata.campi, x["campi"])
+    if campi != scrivi_campi(leggi_campi(trovata.campi)):
+        trovata.campi, cambiata = campi, True
     return archivio.salva_cartella(trovata) if cambiata else trovata
 
 
@@ -142,7 +152,7 @@ def trova_cartella_del_cliente(archivio, x):
     return trovata
 
 
-def rubrica(archivio):
+def rubrica(archivio, imp=None):
     """La rubrica di tk-note per il giro nello spazio Google: le cartelle dei clienti (non cestinate né nascoste)
     vanno in tk-clienti, i clienti di tk-clienti diventano cartelle qui (quelli cancellati qui non tornano)."""
     def mia():
@@ -152,7 +162,10 @@ def rubrica(archivio):
     def arriva(x, nuovo):
         if nuovo or trova_cartella_del_cliente(archivio, x) is not None:
             cartella_del_cliente(archivio, x)
-    return mia, arriva
+    if imp is None:
+        return mia, arriva
+    from tknote.campi_cliente import leggi_intestazione, salva_intestazione
+    return mia, arriva, lambda: leggi_intestazione(imp), lambda i: salva_intestazione(imp, i)
 
 
 # ───────────────────────── verso tk-clienti ─────────────────────────
@@ -252,6 +265,8 @@ def esegui_arrivo(a, m, colore):
             a.sostituisci_documento(uguale, percorso)
         else:
             a.aggiungi_documento(c.id, nome, percorso)
+        if nome.lower().startswith("accettazione"):
+            return c, None, f"Accettazione messa in «{c.nome}»"
         return c, None, (f"Preventivo aggiornato in «{c.nome}»" if uguale is not None
                          else f"Preventivo messo in «{c.nome}»")
     if cosa == "conto":
@@ -328,7 +343,7 @@ def giro_nuvola(ctx, drive):
     """Dopo la sincronizzazione dei dati: presenza e messaggi da tk-clienti. Quanti messaggi sono arrivati."""
     colore = int(ctx.impostazioni.value("colore_nuove", 2))
     return coppia_nuvola(ctx, drive).giro(lambda m: arrivo_da_nuvola(ctx.archivio, ctx.impostazioni, m, colore),
-                                          rubrica(ctx.archivio))
+                                          rubrica(ctx.archivio, ctx.impostazioni))
 
 
 def arrivo(memoria):

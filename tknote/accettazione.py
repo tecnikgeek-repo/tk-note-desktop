@@ -1,0 +1,295 @@
+"""Accettazione: quando un cliente arriva (la macchina entra in officina) si scrivono qui nome, contatti, i suoi
+dati (Vettura, Targa, Km…) e i lavori richiesti. La cartella del cliente nasce o si aggiorna, dentro c'è la scheda
+dell'accettazione da stampare e far firmare. Porting di lib/schermate/accettazione.dart: stesse regole.
+
+Qui anche i dati del cliente da compilare (EditorCampi) e «La tua attività», l'intestazione delle stampe."""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCompleter, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea, QVBoxLayout,
+                               QWidget)
+
+from tknote.campi_cliente import aggiorna_campi, leggi_campi, leggi_intestazione, salva_intestazione
+from tknote.dati import Cartella, Nota
+from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
+from tknote.scheda import Campo, RigaScheda, Scheda
+
+
+def _chiave(s):
+    return " ".join((s or "").lower().split())
+
+
+def nomi_dati_cliente(imp):
+    """I dati del cliente che il settore chiede (Targa, Modello, Km per l'officina)."""
+    from tknote.scheda_ui import modello_scelto
+    m = modello_scelto(imp)
+    return list(m.campi) if m else []
+
+
+def campi_da_mostrare(imp, campi):
+    """I dati di un cliente: i suoi, più quelli del settore che non ha ancora."""
+    l = leggi_campi(campi)
+    for n in nomi_dati_cliente(imp):
+        if not any(_chiave(c.nome) == _chiave(n) for c in l):
+            l.append(Campo(n))
+    return l
+
+
+def titolo_dati(imp):
+    from tknote.scheda_ui import modello_scelto
+    m = modello_scelto(imp)
+    return "Vettura" if m and m.icona == "auto" else "Altri dati"
+
+
+class EditorCampi(QWidget):
+    """Un campo per ogni dato, «Aggiungi un dato», nome cambiato o tolto dal menu. Lavora sulla lista che riceve."""
+
+    def __init__(self, campi, parent=None):
+        super().__init__(parent)
+        self.campi = campi
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(6)
+        self.ridisegna()
+
+    def ridisegna(self, campi=None):
+        if campi is not None:
+            self.campi = campi
+        while self.v.count():
+            it = self.v.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.deleteLater()
+            elif it.layout() is not None:
+                lay = it.layout()
+                while lay.count():
+                    x = lay.takeAt(0).widget()
+                    if x is not None:
+                        x.deleteLater()
+        for c in self.campi:
+            r = QHBoxLayout()
+            r.setSpacing(6)
+            nome = QLabel(c.nome)
+            nome.setMinimumWidth(110)
+            nome.setStyleSheet("font-weight:700;")
+            r.addWidget(nome)
+            e = QLineEdit(c.valore)
+            e.setPlaceholderText(c.nome)
+            e.textChanged.connect(lambda t, x=c: setattr(x, "valore", t))
+            r.addWidget(e, 1)
+            r.addWidget(mini("altro", "Rinomina o togli", lambda _=False, x=c: self._menu(x), "#cbd5e1", "ghost"))
+            self.v.addLayout(r)
+        agg = QHBoxLayout()
+        agg.addWidget(pulsante("Aggiungi un dato", self._aggiungi, "piu", "ghost", "#ffffff"))
+        agg.addStretch(1)
+        self.v.addLayout(agg)
+
+    def _aggiungi(self):
+        t = chiedi_testo(self.window(), "Nuovo dato", "", "Nome del dato (es. Telaio, Colore)")
+        t = (t or "").replace(":", " ").strip()
+        if t and not any(_chiave(c.nome) == _chiave(t) for c in self.campi):
+            self.campi.append(Campo(t))
+            self.ridisegna()
+
+    def _menu(self, c):
+        from tknote.comuni import _menu
+
+        def rinomina():
+            t = chiedi_testo(self.window(), "Rinomina il dato", c.nome, "Nome del dato")
+            t = (t or "").replace(":", " ").strip()
+            if t:
+                c.nome = t
+                self.ridisegna()
+
+        def togli():
+            self.campi.remove(c)
+            self.ridisegna()
+        _menu(self, [("modifica", "Rinomina", rinomina), ("cestino", "Togli", togli)], None)
+
+
+def _area(d):
+    """La parte che scorre della finestra, trasparente sul suo sfondo."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QScrollArea.Shape.NoFrame)
+    area.setStyleSheet("QScrollArea { background:transparent; }")
+    area.viewport().setAutoFillBackground(False)
+    area.viewport().setStyleSheet("background:transparent;")
+    dentro = QWidget()
+    dentro.setObjectName("areadentro")
+    dentro.setStyleSheet("QWidget#areadentro { background:transparent; }")
+    v = QVBoxLayout(dentro)
+    v.setContentsMargins(0, 0, 8, 0)
+    v.setSpacing(8)
+    area.setWidget(dentro)
+    d.corpo.addWidget(area)
+    return area, v
+
+
+def _altezza(area, finestra):
+    """Alta quanto il contenuto, ma non più del 70% della finestra del programma."""
+    massimo = max(420, int(finestra.height() * 0.7))
+    area.setMinimumHeight(min(area.widget().sizeHint().height() + 4, massimo))
+    area.setMaximumHeight(massimo)
+
+
+def _clienti(archivio):
+    return [c for c in archivio.tutte_cartelle
+            if c.cestinata == 0 and c.cliente and not archivio.cartella_nascosta(c.id)]
+
+
+def accettazione(ctx, cartella=None):
+    """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente."""
+    from tknote.coppia import trova_cartella_del_cliente
+    from tknote.scheda_ui import modello_per_nuova
+    m = modello_per_nuova(ctx)
+    if m is None:
+        return None
+    imp, a = ctx.impostazioni, ctx.archivio
+    d = TkDialog(ctx.finestra, 560)
+    d.testa(None, "Accettazione", "Il cliente, i suoi dati, il problema e i lavori da fare: la cartella nasce da sola.")
+    area, v = _area(d)
+
+    stato = {"cliente": cartella}
+    v.addWidget(titolo_sezione("Cliente"))
+    nome, tel, mail, ind = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
+    for w, t in ((nome, "Nome e cognome (o ragione sociale)"), (tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
+        w.setPlaceholderText(t)
+        v.addWidget(w)
+    clienti = _clienti(a)
+    if clienti:
+        comp = QCompleter(sorted({c.nome for c in clienti}, key=str.lower), nome)
+        comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchFlag.MatchContains)
+        nome.setCompleter(comp)
+    v.addWidget(titolo_sezione(titolo_dati(imp)))
+    editor = EditorCampi(campi_da_mostrare(imp, cartella.campi if cartella else ""))
+    v.addWidget(editor)
+    stile = (f"QPlainTextEdit {{ background:transparent; border:1px solid {NAVY_3}; color:#fff;"
+             f" border-radius:10px; padding:6px 8px; selection-background-color:{ACCENTO_2}; }}"
+             f" QPlainTextEdit:focus {{ border-color:{ACCENTO_2}; }}")
+    v.addWidget(titolo_sezione("Problema riferito dal cliente"))
+    problema = QPlainTextEdit()
+    problema.setPlaceholderText("Cosa ha notato il cliente (es. rumore quando frena)")
+    problema.setFixedHeight(80)
+    problema.setStyleSheet(stile)
+    v.addWidget(problema)
+    v.addWidget(titolo_sezione("Lavori da fare"))
+    lavori = QPlainTextEdit()
+    lavori.setPlaceholderText("Un lavoro per riga (es. Tagliando, Controllo freni)")
+    lavori.setFixedHeight(110)
+    lavori.setStyleSheet(stile)
+    v.addWidget(lavori)
+    nota_lavori = etichetta("Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci "
+                            "sono le righe vuote per scriverlo a penna.", "sotto")
+    nota_lavori.setWordWrap(True)
+    v.addWidget(nota_lavori)
+    errore = etichetta("", "errore")
+    d.corpo.addWidget(errore)
+
+    def riempi(c):
+        stato["cliente"] = c
+        nome.setText(c.nome)
+        tel.setText(c.telefono)
+        mail.setText(c.email)
+        ind.setText(c.indirizzo)
+        editor.ridisegna(campi_da_mostrare(imp, c.campi))
+
+    def scelto(testo):
+        c = next((x for x in clienti if x.nome == testo), None)
+        if c is not None:
+            riempi(c)
+    if clienti:
+        nome.completer().activated.connect(scelto)
+    if cartella is not None:
+        riempi(cartella)
+    esito = {"nota": None}
+
+    def salva():
+        n_ = nome.text().strip()
+        if not n_:
+            errore.setText("Scrivi il nome del cliente.")
+            return
+        c = stato["cliente"]
+        if c is None or _chiave(c.nome) != _chiave(n_):
+            c = trova_cartella_del_cliente(a, {"nome": n_, "telefono": tel.text().strip()})
+        if c is None:
+            c = Cartella(nome=n_, cliente=True, colore=int(imp.value("colore_nuove", 2)))
+        c.nome, c.cliente = n_, True
+        # quello scritto qui è il dato di oggi: sostituisce quello di prima (i km cambiano)
+        if tel.text().strip():
+            c.telefono = tel.text().strip()
+        if mail.text().strip():
+            c.email = mail.text().strip()
+        if ind.text().strip():
+            c.indirizzo = ind.text().strip()
+        c.campi = aggiorna_campi(c.campi, editor.campi)
+        a.salva_cartella(c)
+        # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
+        s = Scheda.da_modello(m)
+        s.nome = f"Accettazione · {m.nome_scheda}"
+        for campo in s.campi:
+            x = next((k for k in editor.campi if _chiave(k.nome) == _chiave(campo.nome)), None)
+            if x is not None:
+                campo.valore = x.valore.strip()
+        for x in editor.campi:
+            if x.valore.strip() and not any(_chiave(k.nome) == _chiave(x.nome) for k in s.campi):
+                s.campi.append(Campo(x.nome, x.valore.strip()))
+        righe = [r.strip() for r in lavori.toPlainText().split("\n") if r.strip()]
+        if righe:
+            k = next((i for i, col in enumerate(s.colonne)
+                      if col.lower().startswith("desc") or col.lower().startswith("lavor")), 0)
+            s.righe = [RigaScheda([r if i == k else "" for i in range(len(s.colonne))]) for r in righe]
+        # il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
+        s.note = problema.toPlainText().strip()
+        n = Nota(cartella=c.id, colore=int(imp.value("colore_nuove", 2)), scheda=True)
+        n.testo = s.testo
+        a.salva_nota(n)
+        esito["nota"] = n
+        d.accept()
+    _altezza(area, ctx.finestra)
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva l'accettazione", "accento", salva)])
+    nome.setFocus()
+    d.exec()
+    n = esito["nota"]
+    if n is not None:
+        ctx.avvisa("Accettazione salvata nella cartella del cliente")
+        ctx.apri_nota(n)
+    return n
+
+
+_VOCI_ATTIVITA = [
+    ("ragioneSociale", "Nome dell'attività (es. Officina Rossi)"), ("indirizzo", "Indirizzo"), ("cap", "CAP"),
+    ("citta", "Città"), ("provincia", "Provincia"), ("piva", "Partita IVA"), ("codiceFiscale", "Codice fiscale"),
+    ("telefono", "Telefono"), ("email", "Email"), ("pec", "PEC"), ("sito", "Sito"), ("iban", "IBAN"),
+    ("noteFooter", "Note in fondo alle stampe"),
+]
+
+
+def la_tua_attivita(ctx):
+    """L'intestazione stampata sulle schede: la stessa di tk-clienti, passa da sola fra le app."""
+    imp = ctx.impostazioni
+    i = leggi_intestazione(imp)
+    d = TkDialog(ctx.finestra, 520)
+    d.testa(None, "La tua attività", "Esce in alto nelle stampe e nei PDF. È la stessa di tk-clienti.")
+    area, v = _area(d)
+    caselle = {}
+    for k, t in _VOCI_ATTIVITA:
+        e = QLineEdit(i.get(k, ""))
+        e.setPlaceholderText(t)
+        e.setToolTip(t)
+        caselle[k] = e
+        v.addWidget(e)
+    esito = {"ok": False}
+
+    def salva():
+        salva_intestazione(imp, {k: e.text() for k, e in caselle.items()})
+        esito["ok"] = True
+        d.accept()
+    _altezza(area, ctx.finestra)
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.exec()
+    if esito["ok"]:
+        ctx.avvisa("Intestazione salvata")
+        r = getattr(ctx, "regista", None)
+        if r is not None and hasattr(r, "fra_poco"):
+            r.fra_poco()
+    return esito["ok"]
