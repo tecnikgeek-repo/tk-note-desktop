@@ -246,6 +246,129 @@ def scheda_da_accettazione(ctx, acc):
     return n
 
 
+def titolo_mezzi(imp):
+    return "Vetture" if titolo_dati(imp) == "Vettura" else "Altri dati"
+
+
+def scheda_da_mezzo(ctx, c, mezzo, m):
+    """Una scheda dei lavori nuova per una vettura dell'archivio: i suoi dati già scritti, i km vuoti (sono di oggi)."""
+    s = Scheda.da_modello(m)
+    for k in s.campi:
+        x = next((v for v in mezzo if _chiave(v.nome) == _chiave(k.nome)), None)
+        if x is not None and not dato_della_visita(x.nome):
+            k.valore = x.valore
+    for x in mezzo:
+        if x.valore.strip() and not dato_della_visita(x.nome) and not any(_chiave(k.nome) == _chiave(x.nome)
+                                                                           for k in s.campi):
+            s.campi.append(Campo(x.nome, x.valore))
+    n = Nota(cartella=c.id, colore=int(ctx.impostazioni.value("colore_nuove", 2)), scheda=True)
+    n.testo = s.testo
+    ctx.archivio.salva_nota(n)
+    ctx.apri_nota(n)
+    return n
+
+
+def modifica_mezzo(ctx, c, indice=None):
+    """Una vettura dell'archivio del cliente: nuova (indice None) o da cambiare. True = salvata."""
+    from tknote.grafica import avviso
+    a, imp = ctx.archivio, ctx.impostazioni
+    mezzi = leggi_mezzi(c.campi)
+    vecchia = mezzi[indice] if indice is not None and indice < len(mezzi) else None
+    d = TkDialog(ctx.finestra, 520)
+    d.testa(None, titolo_dati(imp) if vecchia else f"Nuova {titolo_dati(imp).lower()}", c.nome)
+    area, v = _area(d)
+    editor = EditorCampi(campi_da_mostrare(imp, scrivi_campi(vecchia) if vecchia else ""))
+    v.addWidget(editor)
+    if vecchia:
+        fatti = lavori_sul_mezzo(a, c, vecchia)
+        if fatti:
+            st = etichetta("Lavori già fatti:\n" + "\n".join(f"{giorno_scritto(s.data)} · {s.titolo}" for _, s in fatti[:8]),
+                           "sotto")
+            st.setWordWrap(True)
+            v.addWidget(st)
+    esito = {"ok": False}
+
+    def salva():
+        m_ = [Campo(x.nome, x.valore.strip()) for x in editor.campi]
+        if not chiave_mezzo(m_):
+            avviso(d, "Scrivi almeno la targa (o il primo dato).")
+            return
+        if vecchia is not None:
+            mezzi[indice] = m_
+        elif any(chiave_mezzo(x) == chiave_mezzo(m_) for x in mezzi):
+            avviso(d, f"C'è già: {nome_mezzo(m_)}")
+            return
+        else:
+            mezzi.append(m_)
+        c.campi = scrivi_mezzi(mezzi)
+        a.salva_cartella(c)
+        esito["ok"] = True
+        d.accept()
+    _altezza(area, ctx.finestra)
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.exec()
+    return esito["ok"]
+
+
+def archivio_mezzi(ctx, c):
+    """L'archivio delle vetture del cliente: a parte, lo decide l'utente (aggiunge, cambia, toglie). Nell'accettazione
+    e nelle schede dei lavori se ne sceglie una."""
+    from tknote.grafica import conferma
+    a, imp = ctx.archivio, ctx.impostazioni
+    d = TkDialog(ctx.finestra, 600)
+    d.testa(None, f"{titolo_mezzi(imp)} di {c.nome}", "Le scegli nell'accettazione e nelle schede dei lavori.")
+    area, v = _area(d)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def disegna():
+        while v.count():
+            it = v.takeAt(0)
+            if it.widget() is not None:
+                it.widget().deleteLater()
+        mezzi = leggi_mezzi(a.cartella(c.id).campi)
+        if not mezzi:
+            v.addWidget(etichetta(f"Nessuna {titolo_dati(imp).lower()}: aggiungila qui sotto.", "sotto"))
+        for i, m_ in enumerate(mezzi):
+            r = QWidget()
+            h = QHBoxLayout(r)
+            h.setContentsMargins(0, 0, 0, 0)
+            quanti = len(lavori_sul_mezzo(a, c, m_))
+            n_ = QLabel(f"{nome_mezzo(m_)}\n" + ("nessun lavoro" if quanti == 0 else "1 lavoro" if quanti == 1
+                                                 else f"{quanti} lavori"))
+            n_.setStyleSheet("font-weight:700; color:#fff;")
+            n_.setWordWrap(True)
+            n_.setMinimumWidth(80)
+            h.addWidget(n_, 1)
+            h.addWidget(pulsante("Modifica", lambda _=False, k=i: cambia(k), "modifica", "ghost"))
+            h.addWidget(mini("cestino", "Togli dall'archivio", lambda _=False, k=i: togli(k), "#cbd5e1", "ghost"))
+            v.addWidget(r)
+        r = QWidget()
+        h = QHBoxLayout(r)
+        h.setContentsMargins(0, 6, 0, 0)
+        h.addWidget(pulsante("Aggiungi", lambda: cambia(None), "piu", "ghost", "#ffffff"))
+        h.addStretch(1)
+        v.addWidget(r)
+
+    def cambia(k):
+        if modifica_mezzo(ctx, a.cartella(c.id), k):
+            disegna()
+
+    def togli(k):
+        cc = a.cartella(c.id)
+        mezzi = leggi_mezzi(cc.campi)
+        if not conferma(d, f"Togliere {nome_mezzo(mezzi[k])}?", f"Non compare più fra quelli di {cc.nome}. Le schede dei "
+                        "lavori già fatti restano nella cartella.", si="Togli"):
+            return
+        del mezzi[k]
+        cc.campi = scrivi_mezzi(mezzi)
+        a.salva_cartella(cc)
+        disegna()
+    disegna()
+    _altezza(area, ctx.finestra)
+    d.pulsanti([("Chiudi", "accento", d.accept)])
+    d.exec()
+
+
 def accettazione(ctx, cartella=None):
     """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente."""
     from tknote.coppia import trova_cartella_del_cliente
@@ -427,8 +550,11 @@ def accettazione(ctx, cartella=None):
             c.email = mail.text().strip()
         if ind.text().strip():
             c.indirizzo = ind.text().strip()
-        # la vettura: quella scelta si aggiorna (i km cambiano), una nuova si aggiunge all'archivio del cliente
-        c.campi = salva_mezzo(c.campi, indice() if c is stato["cliente"] else None, editor.campi)
+        # l'archivio delle vetture lo decide l'utente: una vettura scelta non cambia (i km sono di questa visita,
+        # stanno nella scheda); una nuova («+ Aggiungi») entra nell'archivio, senza i dati della visita
+        if c is not stato["cliente"] or indice() is None:
+            c.campi = salva_mezzo(c.campi, None, [Campo(x.nome) if dato_della_visita(x.nome) else x
+                                                  for x in editor.campi])
         a.salva_cartella(c)
         # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
         s = Scheda.da_modello(m)

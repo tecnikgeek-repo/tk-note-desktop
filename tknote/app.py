@@ -525,16 +525,28 @@ class MainWindow(QMainWindow):
             from tknote.accettazione import accettazioni_da_lavorare, scheda_da_accettazione
             from tknote.conto import giorno_scritto
             from tknote.grafica import scegli
+            from tknote.accettazione import scheda_da_mezzo, titolo_dati
+            from tknote.campi_cliente import leggi_mezzi, nome_mezzo
             da = accettazioni_da_lavorare(self.archivio, cartella)
-            if da:
-                voci = [(str(i), "preventivo", " · ".join(p for p in (f"Dall'accettazione n. {s.numero}", s.oggetto,
-                                                                    giorno_scritto(s.data)) if p.strip()))
+            cl = self.archivio.cartella(cartella)
+            # o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
+            mezzi = leggi_mezzi(cl.campi) if cl is not None and cl.cliente else []
+            if da or mezzi:
+                voci = [(f"a{i}", "preventivo", " · ".join(p for p in (f"Dall'accettazione n. {s.numero}", s.oggetto,
+                                                                     giorno_scritto(s.data)) if p.strip()))
                         for i, (_, s) in enumerate(da)]
+                voci += [(f"m{i}", "attrezzi", f"{titolo_dati(self.impostazioni)}: {nome_mezzo(m_)}")
+                         for i, m_ in enumerate(mezzi)]
                 k = scegli(self.finestra, "Scheda dei lavori", voci + [("vuota", "nota", "Scheda vuota")])
                 if k is None:
                     return
-                if k != "vuota":
-                    scheda_da_accettazione(self, da[int(k)][0])
+                if k.startswith("a"):
+                    scheda_da_accettazione(self, da[int(k[1:])][0])
+                    return
+                if k.startswith("m"):
+                    m = modello_per_nuova(self)
+                    if m is not None:
+                        scheda_da_mezzo(self, cl, mezzi[int(k[1:])], m)
                     return
         m = modello_per_nuova(self)
         if m is None:

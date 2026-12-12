@@ -178,7 +178,7 @@ def prove_accettazione(q, w, imp, a, foto=None):
     c = next((x for x in a.tutte_cartelle if x.nome == "Luca Verdi"), None)
     ok(c is not None and c.cliente and c.telefono == "000 1111111", "l'accettazione crea il cliente")
     dati = {x.nome: x.valore for x in leggi_campi(c.campi)} if c else {}
-    ok(dati.get("Targa") == "CD456EF" and dati.get("Km") == "80.000", f"dati del cliente salvati ({dati})")
+    ok(dati.get("Targa") == "CD456EF" and dati.get("Km") == "", f"vettura nell'archivio, senza i km della visita ({dati})")
     s = S.da_testo(n.testo) if n else None
     ok(n is not None and n.cartella == c.id and s.accettazione and len(s.righe) == 2
        and s.campi[0].valore == "CD456EF" and s.note == "Vibra in autostrada", "scheda dell'accettazione nella cartella")
@@ -208,8 +208,9 @@ def prove_accettazione(q, w, imp, a, foto=None):
     w.indietro()
     stessi = [x for x in a.tutte_cartelle if x.nome == "Luca Verdi" and x.cestinata == 0]
     dati = {x.nome: x.valore for x in leggi_campi(stessi[0].campi)}
-    ok(len(stessi) == 1 and dati.get("Km") == "95.000" and dati.get("Targa") == "CD456EF", "km aggiornati, una cartella")
-    ok(stato.get("vetture") == ["CD456EF · 80.000", "+ Aggiungi"] and "Tagliando" in stato.get("storia", ""),
+    ok(len(stessi) == 1 and dati.get("Km") == "" and dati.get("Targa") == "CD456EF",
+       f"la vettura scelta non cambia l'archivio, una cartella ({dati})")
+    ok(stato.get("vetture") == ["CD456EF", "+ Aggiungi"] and "Tagliando" in stato.get("storia", ""),
        f"la vettura si sceglie e si vedono i lavori già fatti ({stato})")
     ok(stato.get("km_prima") == "" and stato.get("numero") == "2", f"km vuoti e numero nuovo ({stato})")
     # terza accettazione: una vettura nuova si aggiunge all'archivio del cliente, nascosta nella sua cartella
@@ -285,6 +286,36 @@ def prove_accettazione(q, w, imp, a, foto=None):
     ok(len(accettazioni_da_lavorare(a, cid)) == 2, "la n. 1 non è più da lavorare")
     ok(scheda_da_accettazione(w, uno[0][0]).id == n.id, "la seconda volta si apre la stessa scheda")
     w.indietro()
+
+    # l'archivio delle vetture: a parte, lo decide l'utente
+    from tknote.accettazione import modifica_mezzo, scheda_da_mezzo
+
+    def aggiungi_mezzo(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        e["Targa"].setText("AA111AA")
+        e["Modello"].setText("Opel Meriva")
+        e["Km"].setText("236000")
+        _premi(d, "Salva")
+    _nel_dialogo(q, aggiungi_mezzo)
+    ok(modifica_mezzo(w, a.cartella(cid)), "vettura aggiunta dall'archivio")
+    mezzi = leggi_mezzi(a.cartella(cid).campi)
+    ok([m_[0].valore for m_ in mezzi] == ["CD456EF", "ZZ999ZZ", "AA111AA"], f"tre vetture ({[m_[0].valore for m_ in mezzi]})")
+    if foto:
+        from tknote.accettazione import archivio_mezzi
+
+        def guarda_archivio(d):
+            q.processEvents()
+            d.grab().save(foto.replace(".png", "-archivio-vetture.png"))
+            _premi(d, "Chiudi")
+        _nel_dialogo(q, guarda_archivio)
+        archivio_mezzi(w, a.cartella(cid))
+    m_auto = next(x for x in MODELLI_PRONTI if x.id == "auto")
+    n2 = scheda_da_mezzo(w, a.cartella(cid), mezzi[2], m_auto)
+    w.indietro()
+    s2 = S.da_testo(n2.testo)
+    dati2 = {x.nome: x.valore for x in s2.campi}
+    ok(dati2.get("Targa") == "AA111AA" and dati2.get("Modello") == "Opel Meriva" and dati2.get("Km") == "",
+       f"scheda da una vettura: i suoi dati, km vuoti ({dati2})")
 
 
 if __name__ == "__main__":

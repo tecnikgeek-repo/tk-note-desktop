@@ -236,6 +236,11 @@ class PaginaCartella(Pagina):
                                      tip="Apre tk-clienti con i dati di questo cliente")
         self.b_preventivo.setVisible(c.cliente)
         self.azioni.insertWidget(0, self.b_preventivo)
+        from tknote.accettazione import archivio_mezzi, titolo_mezzi
+        self.b_mezzi = pulsante(titolo_mezzi(ctx.impostazioni), lambda: archivio_mezzi(ctx, self.c), "attrezzi", "",
+                                tip="L'archivio del cliente: aggiungi, cambia o togli")
+        self.b_mezzi.setVisible(c.cliente)
+        self.azioni.insertWidget(1, self.b_mezzi)
         self.azioni.addWidget(mini("altro", "Modifica, sposta, elimina",
                                    lambda: azioni_cartella(ctx, self, self.c, None)))
 
@@ -283,6 +288,7 @@ class PaginaCartella(Pagina):
             return
         self.l_titolo.setText(c.nome)
         self.b_preventivo.setVisible(c.cliente)
+        self.b_mezzi.setVisible(c.cliente)
         percorso = a.percorso(c.padre)
         self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
         if c.cliente and (c.telefono or c.email or c.indirizzo):
