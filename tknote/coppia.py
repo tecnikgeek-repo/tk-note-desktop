@@ -257,29 +257,53 @@ def battito(chiuso=False):
     tk_coppia.battito(APP_NAME, VERSION, chiuso=chiuso)
 
 
-def esegui_arrivo(a, m, colore):
+def sottocartelle_di(a, id, prima=""):
+    """Le sottocartelle di una cartella, a ogni livello, col percorso scritto («Pick up › Tagliandi»)."""
+    l = []
+    for x in a.cartelle_in(id):
+        p = f"{prima} › {x.nome}" if prima else x.nome
+        l.append((x, p))
+        l += sottocartelle_di(a, x.id, p)
+    return l
+
+
+def _metti(a, cartella, percorso, nome):
+    """Il PDF arrivato nella cartella: se ce n'è già uno con lo stesso nome si aggiorna. True = aggiornato."""
+    uguale = next((d for d in a.documenti_in(cartella) if d.nome.lower() == nome.lower()), None)
+    if uguale is not None:
+        a.sostituisci_documento(uguale, percorso)
+    else:
+        a.aggiungi_documento(cartella, nome, percorso)
+    return uguale is not None
+
+
+def esegui_arrivo(a, m, colore, dove=None):
     """Un arrivo da tk-clienti (stesso computer o un altro dispositivo): PDF nella cartella del cliente (lo stesso
     nome si aggiorna, non si raddoppia), un conto per preventivo, o solo la cartella. (cartella, nota, frase).
     Lancia Arrivo con una frase se il PDF non è arrivato."""
     from tknote.conto import Conto
     from tknote.dati import Nota
-    c = cartella_del_cliente(a, leggi_cliente_coppia(m.get("cliente")))
+    cli = cartella_del_cliente(a, leggi_cliente_coppia(m.get("cliente")))
+    # dove = la cartella scelta: il cliente o una sua sottocartella (es. «Pick up»)
+    c = cli
+    if dove and (dove == cli.id or any(x.id == dove for x, _ in sottocartelle_di(a, cli.id))):
+        c = a.cartella(dove) or cli
     cosa = m.get("cosa")
+    percorso = m.get("percorso") or ""
+    nome = (m.get("nome") or "").strip() or "Preventivo.pdf"
     if cosa == "documento":
-        percorso = m.get("percorso") or ""
         if not os.path.isfile(percorso):
             raise Arrivo("Il PDF del preventivo non è arrivato: rimandalo da tk-clienti.")
-        nome = (m.get("nome") or "").strip() or "Preventivo.pdf"
-        uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == nome.lower()), None)
-        if uguale is not None:
-            a.sostituisci_documento(uguale, percorso)
-        else:
-            a.aggiungi_documento(c.id, nome, percorso)
+        aggiornato = _metti(a, c.id, percorso, nome)
         if nome.lower().startswith("accettazione"):
             return c, None, f"Accettazione messa in «{c.nome}»"
-        return c, None, (f"Preventivo aggiornato in «{c.nome}»" if uguale is not None
+        return c, None, (f"Preventivo aggiornato in «{c.nome}»" if aggiornato
                          else f"Preventivo messo in «{c.nome}»")
     if cosa == "conto":
+        # il conto arriva col PDF del preventivo: tutti e due nella stessa cartella
+        col_pdf = os.path.isfile(percorso)
+        if col_pdf:
+            _metti(a, c.id, percorso, nome)
         titolo = (m.get("titolo") or "").strip()
         try:
             importo = int(m.get("importo") or 0)
@@ -290,7 +314,7 @@ def esegui_arrivo(a, m, colore):
             return c, n, f"{titolo or 'Conto'}: c'era già in «{c.nome}»"
         n = a.salva_nota(Nota(conto=True, cartella=c.id, titolo=titolo, colore=colore,
                               testo=Conto(fattura=(m.get("fattura") or "").strip(), importo=importo).testo))
-        return c, n, f"Conto {'«' + titolo + '» ' if titolo else ''}in «{c.nome}»"
+        return c, n, f"Conto {'«' + titolo + '» ' if titolo else ''}{'e PDF ' if col_pdf else ''}in «{c.nome}»"
     return c, None, f"Cartella «{c.nome}»"
 
 
@@ -299,8 +323,17 @@ class Arrivo(Exception):
 
 
 def _arrivo(ctx, m):
+    # PDF e conto: se il cliente ha delle sottocartelle (es. «Pick up») si sceglie dove metterli
+    dove = None
+    if m.get("cosa") in ("documento", "conto"):
+        cli = cartella_del_cliente(ctx.archivio, leggi_cliente_coppia(m.get("cliente")))
+        sotto = sottocartelle_di(ctx.archivio, cli.id)
+        if sotto:
+            from tknote.grafica import scegli
+            dove = scegli(ctx.finestra, "Dove metto il conto?" if m.get("cosa") == "conto" else "Dove metto il PDF?",
+                          [(cli.id, "persona", f"Cartella di {cli.nome}")] + [(x.id, "cartella", p) for x, p in sotto])
     try:
-        c, n, testo = esegui_arrivo(ctx.archivio, m, int(ctx.impostazioni.value("colore_nuove", 2)))
+        c, n, testo = esegui_arrivo(ctx.archivio, m, int(ctx.impostazioni.value("colore_nuove", 2)), dove)
     except Arrivo as e:
         ctx.avvisa(str(e))
         return

@@ -183,6 +183,26 @@ def main():
         y = coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(json.dumps({"uid": "cli1", "nome": "Altro"})))
         ok(y.id == x.id and y.nome == "Gino Verdi", "ritrovata dal legame, il nome scritto qui resta")
         ok(Cartella.da_mappa({**x.mappa, "id": 0}).rif_clienti == "cli1", "il legame si sincronizza")
+        # PDF e conto nella sottocartella scelta (es. «Pick up»); il conto porta anche il PDF
+        pick = a.salva_cartella(Cartella(nome="Pick up", padre=x.id))
+        ok([p for _, p in coppia.sottocartelle_di(a, x.id)] == ["Pick up"], "sottocartelle del cliente")
+
+        def pdf_di_prova(n):
+            p = os.path.join(base, n)
+            with open(p, "wb") as fh:
+                fh.write(b"%PDF-1.4 prova")
+            return p
+        cli = json.dumps({"uid": "cli1", "nome": "Gino Verdi"})
+        c1, _, _ = coppia.esegui_arrivo(a, {"cosa": "documento", "cliente": cli, "percorso": pdf_di_prova("p1.pdf"),
+                                            "nome": "Preventivo 7.pdf"}, 2, pick.id)
+        c2, n2, t2 = coppia.esegui_arrivo(a, {"cosa": "conto", "cliente": cli, "titolo": "Preventivo 8", "importo": "12000",
+                                              "percorso": pdf_di_prova("p2.pdf"), "nome": "Preventivo 8.pdf"}, 2, pick.id)
+        ok(c1.id == pick.id and c2.id == pick.id and n2.cartella == pick.id and "e PDF" in t2, "arrivi nella sottocartella")
+        ok(sorted(d.nome for d in a.documenti_in(pick.id)) == ["Preventivo 7.pdf", "Preventivo 8.pdf"]
+           and not a.documenti_in(x.id), "i PDF nella sottocartella, col conto")
+        c3, _, _ = coppia.esegui_arrivo(a, {"cosa": "documento", "cliente": cli, "percorso": pdf_di_prova("p3.pdf"),
+                                            "nome": "Preventivo 9.pdf"}, 2)
+        ok(c3.id == x.id, "senza scelta: nella cartella del cliente")
         # altri dati: i più recenti sostituiscono, i vecchi riempiono solo i vuoti, uguali = niente rimbalzi
         def arriva(campi, agg):
             return coppia.cartella_del_cliente(a, coppia.leggi_cliente_coppia(
@@ -212,7 +232,7 @@ def main():
         cl = json.dumps({"uid": "cli1", "nome": "Gino Verdi"})
         coppia.arrivo_da_nuvola(a, M, {"cosa": "documento", "cliente": cl, "nome": "P-1.pdf", "percorso": f2,
                                        "dispositivo": "iPhone"})
-        ok([d.nome for d in a.documenti_in(x.id)] == ["P-1.pdf"], "PDF arrivato nella cartella legata")
+        ok("P-1.pdf" in [d.nome for d in a.documenti_in(x.id)], "PDF arrivato nella cartella legata")
         ok(json.loads(mem["coppia_arrivo"])["testo"] == "Da tk-clienti (iPhone): Preventivo messo in «Gino Verdi»",
            "il riquadro lo dice")
         for _ in range(2):
