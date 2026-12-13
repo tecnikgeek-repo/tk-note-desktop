@@ -140,6 +140,26 @@ def _clienti(archivio):
             if c.cestinata == 0 and c.cliente and not archivio.cartella_nascosta(c.id)]
 
 
+def cliente_di(archivio, id):
+    """Il cliente di una cartella: lei stessa o la prima cartella cliente sopra di lei (le sottocartelle del cliente,
+    es. «Manutenzione veicolo», valgono come la sua cartella: accettazione, vetture, intestazione dei PDF)."""
+    c = archivio.cartella(id) if id else None
+    for _ in range(50):
+        if c is None:
+            return None
+        if c.cliente:
+            return c
+        c = archivio.cartella(c.padre) if c.padre else None
+    return None
+
+
+def radice_cliente(archivio, id):
+    """La cartella del cliente di una cartella (o lei stessa): schede e accettazioni di tutte le sottocartelle del
+    cliente stanno insieme."""
+    c = cliente_di(archivio, id)
+    return c.id if c is not None else id
+
+
 def lavori_sul_mezzo(archivio, c, mezzo):
     """Le schede di quella vettura nella cartella del cliente (la targa fra i loro dati), dalla più recente."""
     import re
@@ -148,7 +168,7 @@ def lavori_sul_mezzo(archivio, c, mezzo):
         return []
     l = []
     for n in archivio.tutte_note:
-        if n.cartella == c.id and n.scheda and n.cestinata == 0:
+        if n.scheda and n.cestinata == 0 and radice_cliente(archivio, n.cartella) == c.id:
             s = Scheda.da_testo(n.testo)
             if any(re.sub(r"[\s.\-]", "", x.valore.lower()) == k for x in s.campi):
                 l.append((n, s))
@@ -190,8 +210,9 @@ def scheda_lavori_numero(archivio, cartella, numero):
     numero = (numero or "").strip()
     if not numero:
         return None
+    r = radice_cliente(archivio, cartella)
     for n in archivio.tutte_note:
-        if n.scheda and n.cestinata == 0 and n.cartella == cartella:
+        if n.scheda and n.cestinata == 0 and radice_cliente(archivio, n.cartella) == r:
             s = Scheda.da_testo(n.testo)
             if not s.accettazione and s.numero.strip() == numero:
                 return n
@@ -200,14 +221,15 @@ def scheda_lavori_numero(archivio, cartella, numero):
 
 def accettazioni_da_lavorare(archivio, cartella):
     """Le accettazioni di un cliente che non hanno ancora la loro scheda dei lavori, dalla più recente."""
-    l = [x for x in accettazioni(archivio) if x[0].cartella == cartella and x[0].cestinata == 0
+    r = radice_cliente(archivio, cartella)
+    l = [x for x in accettazioni(archivio) if radice_cliente(archivio, x[0].cartella) == r and x[0].cestinata == 0
          and scheda_lavori_numero(archivio, cartella, x[1].numero) is None]
     return sorted(l, key=lambda x: x[1].data, reverse=True)
 
 
-def scheda_da_accettazione(ctx, acc):
+def scheda_da_accettazione(ctx, acc, dove=None):
     """La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come
-    righe. Se c'è già, si apre quella."""
+    righe. Se c'è già, si apre quella. dove = la cartella in cui nasce (es. la sottocartella aperta)."""
     from tknote.scheda_ui import modello_scelto, modelli
     ar = ctx.archivio
     a = Scheda.da_testo(acc.testo)
@@ -239,7 +261,7 @@ def scheda_da_accettazione(ctx, acc):
             s.righe = righe
         if a.note.strip():
             s.note = f"Problema riferito dal cliente: {a.note.strip()}"
-        n = Nota(cartella=acc.cartella, colore=acc.colore, scheda=True)
+        n = Nota(cartella=dove or acc.cartella, colore=acc.colore, scheda=True)
         n.testo = s.testo
         ar.salva_nota(n)
     ctx.apri_nota(n)
@@ -250,7 +272,7 @@ def titolo_mezzi(imp):
     return "Vetture" if titolo_dati(imp) == "Vettura" else "Altri dati"
 
 
-def scheda_da_mezzo(ctx, c, mezzo, m):
+def scheda_da_mezzo(ctx, c, mezzo, m, dove=None):
     """Una scheda dei lavori nuova per una vettura dell'archivio: i suoi dati già scritti, i km vuoti (sono di oggi)."""
     s = Scheda.da_modello(m)
     for k in s.campi:
@@ -261,7 +283,7 @@ def scheda_da_mezzo(ctx, c, mezzo, m):
         if x.valore.strip() and not dato_della_visita(x.nome) and not any(_chiave(k.nome) == _chiave(x.nome)
                                                                            for k in s.campi):
             s.campi.append(Campo(x.nome, x.valore))
-    n = Nota(cartella=c.id, colore=int(ctx.impostazioni.value("colore_nuove", 2)), scheda=True)
+    n = Nota(cartella=dove or c.id, colore=int(ctx.impostazioni.value("colore_nuove", 2)), scheda=True)
     n.testo = s.testo
     ctx.archivio.salva_nota(n)
     ctx.apri_nota(n)
@@ -369,8 +391,9 @@ def archivio_mezzi(ctx, c):
     d.exec()
 
 
-def accettazione(ctx, cartella=None):
-    """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente."""
+def accettazione(ctx, cartella=None, dove=None):
+    """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente.
+    dove = la cartella aperta da cui nasce (es. una sottocartella del cliente): l'accettazione e il PDF vanno lì."""
     from tknote.coppia import trova_cartella_del_cliente
     from tknote.scheda_ui import modello_per_nuova
     m = modello_per_nuova(ctx)
@@ -395,7 +418,7 @@ def accettazione(ctx, cartella=None):
         if x is None:
             spiega_numero.setText("Una nuova ha il numero dopo l'ultimo. Lo stesso numero di una già fatta la corregge.")
             return
-        cl = a.cartella(x[0].cartella) if x[0].cartella else None
+        cl = cliente_di(a, x[0].cartella) or (a.cartella(x[0].cartella) if x[0].cartella else None)
         spiega_numero.setText(f"C'è già l'accettazione n. {numero.text().strip()}{' di ' + cl.nome if cl else ''}: "
                               "salvando la correggi (si sovrascrive, PDF compreso).")
         if stato.get("caricata") != x[0].id:
@@ -575,8 +598,11 @@ def accettazione(ctx, cartella=None):
         # il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
         s.note = problema.toPlainText().strip()
         # stesso numero = la stessa accettazione corretta: si sovrascrive, con il suo PDF
-        n = gia[0] if gia else Nota(cartella=c.id, colore=int(imp.value("colore_nuove", 2)), scheda=True)
-        n.cartella = c.id
+        # dove: la cartella aperta (anche una sottocartella del cliente), altrimenti la sua;
+        # una correzione resta dov'era, se è dello stesso cliente
+        qui = dove if dove and radice_cliente(a, dove) == c.id else c.id
+        n = gia[0] if gia else Nota(cartella=qui, colore=int(imp.value("colore_nuove", 2)), scheda=True)
+        n.cartella = gia[0].cartella if gia and radice_cliente(a, gia[0].cartella) == c.id else qui
         n.testo = s.testo
         a.salva_nota(n)
         try:

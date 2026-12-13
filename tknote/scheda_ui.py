@@ -332,19 +332,22 @@ def nome_file_scheda(s):
 def salva_pdf_scheda(ctx, nota, s):
     """Il PDF della scheda nella cartella del cliente: se c'è già (stesso nome) si sovrascrive. True = aggiornato,
     None = la nota non è in una cartella."""
+    from tknote.accettazione import cliente_di
     a = ctx.archivio
-    c = a.cartella(nota.cartella) if nota.cartella else None
-    if c is None:
+    dove = a.cartella(nota.cartella) if nota.cartella else None
+    if dove is None:
         return None
+    # intestato al cliente anche da una sua sottocartella; il PDF resta nella cartella della scheda
+    c = cliente_di(a, nota.cartella) or dove
     nome = nome_file_scheda(s)
     with tempfile.TemporaryDirectory() as tmp:
         f = os.path.join(tmp, nome)
         pdf_scheda(s, f, c.nome, [c.telefono, c.email, c.indirizzo], leggi_intestazione(ctx.impostazioni))
-        uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == nome.lower()), None)
+        uguale = next((d for d in a.documenti_in(dove.id) if d.nome.lower() == nome.lower()), None)
         if uguale is not None:
             a.sostituisci_documento(uguale, f)
         else:
-            a.aggiungi_documento(c.id, nome, f)
+            a.aggiungi_documento(dove.id, nome, f)
     return uguale is not None
 
 
@@ -573,7 +576,8 @@ class PannelloScheda(QWidget):
         return self.ctx.archivio.cartella(self.nota.cartella) if self.nota.cartella else None
 
     def _cliente(self):
-        c = self._cartella()
+        from tknote.accettazione import cliente_di
+        c = cliente_di(self.ctx.archivio, self.nota.cartella) or self._cartella()
         return (c.nome if c else "", [c.telefono, c.email, c.indirizzo] if c else [])
 
     def _nome_file(self):

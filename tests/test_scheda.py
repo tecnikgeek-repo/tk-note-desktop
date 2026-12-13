@@ -241,7 +241,7 @@ def prove_accettazione(q, w, imp, a, foto=None):
         _premi(d, "Annulla")
     _nel_dialogo(q, guarda)
     accettazione(w, a.cartella(stessi[0].id))
-    ok(stato["storia"].count("12/12/2026") == 2, f"due lavori già fatti sulla prima vettura ({stato['storia']!r})")
+    ok(stato["storia"].count(date.today().strftime("%d/%m/%Y")) == 2, f"due lavori già fatti sulla prima vettura ({stato['storia']!r})")
 
     # numerazione: tre accettazioni = 1, 2, 3, ognuna col suo PDF
     from tknote.accettazione import accettazioni, accettazioni_da_lavorare, scheda_da_accettazione
@@ -316,6 +316,35 @@ def prove_accettazione(q, w, imp, a, foto=None):
     dati2 = {x.nome: x.valore for x in s2.campi}
     ok(dati2.get("Targa") == "AA111AA" and dati2.get("Modello") == "Opel Meriva" and dati2.get("Km") == "",
        f"scheda da una vettura: i suoi dati, km vuoti ({dati2})")
+
+    # da una sottocartella del cliente («Manutenzione veicolo») si fa tutto come dalla sua cartella
+    from tknote.accettazione import cliente_di, scheda_lavori_numero
+    sotto = a.salva_cartella(Cartella(nome="Manutenzione veicolo", padre=cid))
+    ok(cliente_di(a, sotto.id).id == cid, "la sottocartella è del cliente")
+
+    def da_sotto(d):
+        e = {x.placeholderText(): x for x in d.findChildren(QLineEdit)}
+        stato["nome"], stato["targa"], stato["numero"] = e["Nome e cognome (o ragione sociale)"].text(), \
+            e["Targa"].text(), e["Numero"].text()
+        e["Km"].setText("97.000")
+        _premi(d, "Salva l'accettazione")
+    _nel_dialogo(q, da_sotto)
+    n3 = accettazione(w, cliente_di(a, sotto.id), sotto.id)
+    w.indietro()
+    ok(stato["nome"] == "Luca Verdi" and stato["targa"] == "CD456EF", f"cliente e vettura presi da soli ({stato})")
+    ok(n3 is not None and n3.cartella == sotto.id, "l'accettazione resta nella sottocartella")
+    num = stato["numero"]
+    pdf = [x.nome for x in a.documenti_in(sotto.id) if x.nome.startswith(f"Accettazione n. {num} ")]
+    ok(len(pdf) == 1, f"PDF nella sottocartella ({pdf})")
+    ok(num in [s_.numero for _, s_ in accettazioni_da_lavorare(a, sotto.id)]
+       and len(accettazioni_da_lavorare(a, sotto.id)) == len(accettazioni_da_lavorare(a, cid)),
+       "le accettazioni del cliente si vedono anche dalla sottocartella")
+    n4 = scheda_da_accettazione(w, n3, sotto.id)
+    w.indietro()
+    ok(n4.cartella == sotto.id and scheda_lavori_numero(a, sotto.id, num).id == n4.id, "scheda dei lavori nella sottocartella")
+    n5 = scheda_da_mezzo(w, cliente_di(a, sotto.id), mezzi[0], m_auto, sotto.id)
+    w.indietro()
+    ok(n5.cartella == sotto.id, "scheda da una vettura nella sottocartella")
 
 
 if __name__ == "__main__":

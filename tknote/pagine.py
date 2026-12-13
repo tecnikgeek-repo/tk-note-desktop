@@ -236,10 +236,12 @@ class PaginaCartella(Pagina):
                                      tip="Apre tk-clienti con i dati di questo cliente")
         self.b_preventivo.setVisible(c.cliente)
         self.azioni.insertWidget(0, self.b_preventivo)
-        from tknote.accettazione import archivio_mezzi, titolo_mezzi
-        self.b_mezzi = pulsante(titolo_mezzi(ctx.impostazioni), lambda: archivio_mezzi(ctx, self.c), "attrezzi", "",
+        from tknote.accettazione import archivio_mezzi, cliente_di, titolo_mezzi
+        # le vetture del cliente anche dalle sue sottocartelle (es. «Manutenzione veicolo»)
+        self.b_mezzi = pulsante(titolo_mezzi(ctx.impostazioni),
+                                lambda: archivio_mezzi(ctx, cliente_di(ctx.archivio, self.cid)), "attrezzi", "",
                                 tip="L'archivio del cliente: aggiungi, cambia o togli")
-        self.b_mezzi.setVisible(c.cliente)
+        self.b_mezzi.setVisible(cliente_di(ctx.archivio, c.id) is not None)
         self.azioni.insertWidget(1, self.b_mezzi)
         self.azioni.addWidget(mini("altro", "Modifica, sposta, elimina",
                                    lambda: azioni_cartella(ctx, self, self.c, None)))
@@ -251,11 +253,12 @@ class PaginaCartella(Pagina):
     def _menu_aggiungi(self):
         from tknote.comuni import _menu
         from tknote.modifica_foglio import nuovo_foglio
-        from tknote.accettazione import accettazione
+        from tknote.accettazione import accettazione, cliente_di
         ctx = self.ctx
-        c = self.c
+        # il cliente anche da una sua sottocartella: lì si fa tutto come nella sua cartella
+        cl = cliente_di(ctx.archivio, self.cid)
         _menu(self, ([("preventivo", "Accettazione (dati del cliente e lavori richiesti)",
-                       lambda: accettazione(ctx, self.c))] if c is not None and c.cliente else []) + [
+                       lambda: accettazione(ctx, cl, self.cid))] if cl is not None else []) + [
             ("nota", "Nota", lambda: ctx.nuova_nota(False, self.cid)),
             ("lista", "Lista", lambda: ctx.nuova_nota(True, self.cid)),
             ("attrezzi", f"{_nome_scheda(ctx)} (righe, totale, PDF)", lambda: ctx.nuova_scheda(self.cid)),
@@ -288,7 +291,8 @@ class PaginaCartella(Pagina):
             return
         self.l_titolo.setText(c.nome)
         self.b_preventivo.setVisible(c.cliente)
-        self.b_mezzi.setVisible(c.cliente)
+        from tknote.accettazione import cliente_di
+        self.b_mezzi.setVisible(cliente_di(a, c.id) is not None)
         percorso = a.percorso(c.padre)
         self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
         if c.cliente and (c.telefono or c.email or c.indirizzo):
