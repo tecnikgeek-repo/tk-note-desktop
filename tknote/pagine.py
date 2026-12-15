@@ -193,14 +193,22 @@ def nuova_cartella(ctx, padre=None, cliente=False):
 class PaginaCartelle(Pagina):
     def __init__(self, ctx):
         super().__init__(ctx, "Cartelle")
-        from tknote.accettazione import accettazione
+        from tknote.accettazione import accettazione, scheda_di_un_cliente, titolo_dati
         self.azioni.addWidget(pulsante("Accettazione", lambda: accettazione(ctx), "preventivo",
                                        tip="Arriva un cliente: i suoi dati e i lavori richiesti, la cartella nasce da sola"))
+        # dritti alla scheda dei lavori («Manutenzione auto» per l'officina), senza passare dalla cartella del cliente
+        self.b_scheda = pulsante(_nome_scheda(ctx), lambda: scheda_di_un_cliente(ctx), "attrezzi",
+                                 tip="La scheda dei lavori: scegli il cliente e la sua vettura"
+                                 if titolo_dati(ctx.impostazioni) == "Vettura" else "La scheda dei lavori di un cliente")
+        self.azioni.addWidget(self.b_scheda)
         self.azioni.addWidget(pulsante("Nuovo cliente", lambda: nuova_cartella(ctx, cliente=True), "persona"))
         self.azioni.addWidget(pulsante("Nuova cartella", lambda: nuova_cartella(ctx), "cartella", "accento", "#ffffff"))
 
     def riempi(self):
         a = self.ctx.archivio
+        # il settore si cambia dalle Impostazioni; un nome lungo scritto a mano spingerebbe fuori gli altri tasti
+        nome = _nome_scheda(self.ctx)
+        self.b_scheda.setText(nome if len(nome) <= 24 else "Scheda lavori")
         radice = a.cartelle_in(None)
         clienti = [c for c in radice if c.cliente]
         altre = [c for c in radice if not c.cliente]

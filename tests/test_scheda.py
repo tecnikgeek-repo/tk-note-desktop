@@ -346,6 +346,65 @@ def prove_accettazione(q, w, imp, a, foto=None):
     w.indietro()
     ok(n5.cartella == sotto.id, "scheda da una vettura nella sottocartella")
 
+    # il menu delle vetture si legge: scritte chiare su fondo scuro (era bianco su bianco)
+    from PySide6.QtWidgets import QComboBox
+
+    def tendina(d):
+        cb = d.findChild(QComboBox)
+        cb.showPopup()
+        q.processEvents()
+        im = cb.view().grab().toImage()
+        p_ = im.pixelColor(im.width() - 12, im.height() - 6)
+        stato["fondo"] = p_.lightness() if p_.alpha() == 255 else 255  # trasparente = bianco, su Windows
+        stato["scritta"] = max(im.pixelColor(x, y).lightness() for x in range(0, im.width(), 1)
+                               for y in range(im.height() // 2, im.height()))
+        if foto:
+            cb.view().grab().save(foto.replace(".png", "-tendina.png"))
+        cb.hidePopup()
+        _premi(d, "Annulla")
+    _nel_dialogo(q, tendina)
+    accettazione(w, a.cartella(cid))
+    ok(stato["fondo"] < 90 and stato["scritta"] > 180, f"tendina leggibile ({stato['fondo']}, {stato['scritta']})")
+
+    # dalla prima pagina dritti alla manutenzione: il cliente (cercato per targa), poi la vettura
+    from PySide6.QtWidgets import QListWidget, QPushButton
+    from tknote.accettazione import cerca_clienti
+    ok([c.id for c in cerca_clienti(a, "zz 999")] == [cid], "cliente trovato dalla targa")
+    ok(cerca_clienti(a, "nessuno così") == [], "ricerca senza risultati")
+
+    def cliente(d):
+        e = d.findChild(QLineEdit)
+        e.setText("zz999")
+        q.processEvents()
+        stato["trovati"] = d.findChild(QListWidget).count()
+        if foto:
+            d.grab().save(foto.replace(".png", "-scegli-cliente.png"))
+        _nel_dialogo(q, vettura)
+        _premi(d, "Continua")
+
+    def vettura(d):
+        if foto:
+            d.grab().save(foto.replace(".png", "-scegli-vettura.png"))
+        next(b for b in d.findChildren(QPushButton) if "ZZ999ZZ" in b.text()).click()
+    prima = {x.id for x in a.tutte_note}
+    while w.pila:
+        w.indietro()
+    w.sezione("cartelle")
+    q.processEvents()
+    if foto:
+        w.resize(w.minimumSize())
+        q.processEvents()
+        w.grab().save(foto.replace(".png", "-cartelle.png"))
+    _nel_dialogo(q, cliente)
+    b = w._pagina_attuale().b_scheda
+    ok(b.text().strip() == "Manutenzione auto", f"tasto nella prima pagina ({b.text()})")
+    b.click()
+    nuove = [x for x in a.tutte_note if x.id not in prima]
+    s6 = S.da_testo(nuove[0].testo) if nuove else None
+    ok(stato["trovati"] == 1 and len(nuove) == 1 and nuove[0].cartella == cid and not s6.accettazione
+       and s6.campi[0].valore == "ZZ999ZZ", "scheda della vettura scelta nella cartella del cliente")
+    w.indietro()
+
 
 if __name__ == "__main__":
     prove_dati()

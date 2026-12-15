@@ -116,7 +116,9 @@ def _area(d):
     area.setFrameShape(QScrollArea.Shape.NoFrame)
     area.setStyleSheet("QScrollArea { background:transparent; }")
     area.viewport().setAutoFillBackground(False)
-    area.viewport().setStyleSheet("background:transparent;")
+    # solo lei: senza il nome lo sfondo trasparente passa anche al menu delle vetture, che diventa bianco su bianco
+    area.viewport().setObjectName("areavista")
+    area.viewport().setStyleSheet("QWidget#areavista { background:transparent; }")
     dentro = QWidget()
     dentro.setObjectName("areadentro")
     dentro.setStyleSheet("QWidget#areadentro { background:transparent; }")
@@ -138,6 +140,74 @@ def _altezza(area, finestra):
 def _clienti(archivio):
     return [c for c in archivio.tutte_cartelle
             if c.cestinata == 0 and c.cliente and not archivio.cartella_nascosta(c.id)]
+
+
+def cerca_clienti(archivio, testo=""):
+    """I clienti per nome, telefono o dati della vettura (targa, modello); senza testo tutti, in ordine alfabetico."""
+    t = _chiave(testo)
+    k = t.replace(" ", "")
+    l = [c for c in _clienti(archivio)
+         if not t or t in _chiave(c.nome) or k in _chiave(c.telefono).replace(" ", "")
+         or any(k in _chiave(x.valore).replace(" ", "") for m_ in leggi_mezzi(c.campi) for x in m_)]
+    return sorted(l, key=lambda c: _chiave(c.nome))
+
+
+def scegli_cliente(ctx, titolo):
+    """Elenco dei clienti con la ricerca (nome, telefono, targa). Ritorna il cliente o None."""
+    from PySide6.QtWidgets import QListWidget, QListWidgetItem
+    d = TkDialog(ctx.finestra, 520)
+    d.testa(None, titolo, "Di quale cliente? Poi scegli la vettura." if titolo_dati(ctx.impostazioni) == "Vettura"
+            else "Di quale cliente?")
+    cerca = QLineEdit()
+    cerca.setPlaceholderText("Cerca per nome, telefono o targa" if titolo_dati(ctx.impostazioni) == "Vettura"
+                             else "Cerca per nome o telefono")
+    d.corpo.addWidget(cerca)
+    elenco = QListWidget()
+    elenco.setMinimumHeight(340)
+    elenco.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    elenco.setStyleSheet("QListWidget { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);"
+                         " border-radius:10px; color:#f1f5f9; font-size:14px; padding:4px; }"
+                         " QListWidget::item { padding:8px; border-radius:8px; color:#f1f5f9; }"
+                         " QListWidget::item:selected { background:rgba(234,88,12,.45); color:#ffffff; }")
+    d.corpo.addWidget(elenco)
+    errore = etichetta("", "errore")
+    errore.setWordWrap(True)
+    d.corpo.addWidget(errore)
+    esito = {"c": None}
+
+    def riempi(*_):
+        elenco.clear()
+        for c in cerca_clienti(ctx.archivio, cerca.text()):
+            it = QListWidgetItem(" · ".join([c.nome] + [nome_mezzo(m_) for m_ in leggi_mezzi(c.campi)]))
+            it.setData(Qt.ItemDataRole.UserRole, c.id)
+            elenco.addItem(it)
+        if elenco.count():
+            elenco.setCurrentRow(0)
+        errore.setText("" if elenco.count() else "Nessun cliente trovato. Se è nuovo, parti da «Accettazione».")
+
+    def ok(*_):
+        it = elenco.currentItem()
+        if it is not None:
+            esito["c"] = ctx.archivio.cartella(it.data(Qt.ItemDataRole.UserRole))
+            d.accept()
+    cerca.textChanged.connect(riempi)
+    elenco.itemDoubleClicked.connect(ok)
+    riempi()
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Continua", "accento", ok)])
+    cerca.setFocus()
+    d.exec()
+    return esito["c"]
+
+
+def scheda_di_un_cliente(ctx):
+    """Dalla prima pagina dritti alla scheda dei lavori: il cliente, poi la sua vettura (o un'accettazione)."""
+    from tknote.scheda_ui import modello_per_nuova
+    m = modello_per_nuova(ctx)
+    if m is None:
+        return
+    c = scegli_cliente(ctx, m.nome_scheda)
+    if c is not None:
+        ctx.nuova_scheda(c.id)
 
 
 def cliente_di(archivio, id):
