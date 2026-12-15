@@ -19,7 +19,7 @@ from tknote import ACCENTO_SCURO
 from tknote.campi_cliente import leggi_intestazione
 from tknote.comuni import apri_url, copia_testo, svuota
 from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
-from tknote.grafica import GRIGIO_500, NAVY, ROSSO, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
+from tknote.grafica import GRIGIO_500, NAVY, ROSSO, Cliccabile, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
 from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, tutti_i_modelli
 
 
@@ -368,6 +368,15 @@ class PannelloScheda(QWidget):
         self.l_testata.setSpacing(8)
         v.addWidget(self.testata)
 
+        # i lavori già fatti sulla stessa vettura: si vedono mentre si scrive la manutenzione, un clic li apre
+        self.storia_f = QFrame(objectName="cardfissa")
+        self.l_storia = QVBoxLayout(self.storia_f)
+        self.l_storia.setContentsMargins(16, 12, 16, 10)
+        self.l_storia.setSpacing(2)
+        self.storia_tutta = False
+        self._storia_vista = None
+        v.addWidget(self.storia_f)
+
         testa = QHBoxLayout()
         testa.addWidget(_titoletto("Righe"))
         testa.addStretch(1)
@@ -451,7 +460,48 @@ class PannelloScheda(QWidget):
         for k in range(3):
             g.setColumnStretch(k, 1)
         self.l_testata.addLayout(g)
+        self._storia()
         self._costruisci_righe()
+
+    def _storia(self):
+        """«Lavori già fatti»: i tre più recenti, gli altri con «Mostra tutti»."""
+        from tknote.accettazione import descrivi_lavoro, lavori_precedenti
+        l = lavori_precedenti(self.ctx.archivio, self.nota, self.s)
+        vista = (self.storia_tutta, [(n.id, n.testo) for n, _ in l])
+        if vista == self._storia_vista:
+            return
+        self._storia_vista = vista
+        svuota(self.l_storia)
+        self.storia_f.setVisible(bool(l))
+        if not l:
+            return
+        self.l_storia.addWidget(_titoletto(f"Lavori già fatti ({len(l)})"))
+        for n, s in (l if self.storia_tutta else l[:3]):
+            r = Cliccabile("lavorofatto")
+            r.setToolTip("Apri")
+            h = QHBoxLayout(r)
+            h.setContentsMargins(0, 5, 0, 5)
+            t = QLabel(descrivi_lavoro(s))
+            t.setTextFormat(Qt.TextFormat.PlainText)
+            t.setWordWrap(True)
+            t.setStyleSheet(f"color:{NAVY}; font-size:13px; font-weight:600; background:transparent;")
+            h.addWidget(t, 1)
+            f = QLabel()
+            f.setStyleSheet("background:transparent;")
+            f.setPixmap(ic("avanti", GRIGIO_500, 16).pixmap(16, 16))
+            h.addWidget(f, 0, Qt.AlignmentFlag.AlignVCenter)
+            r.clic.connect(lambda x=n: self.ctx.apri_nota(x))
+            self.l_storia.addWidget(r)
+        if len(l) > 3:
+            riga = QHBoxLayout()
+            riga.addWidget(pulsante("Mostra meno" if self.storia_tutta else f"Mostra tutti ({len(l)})",
+                                    self._storia_apri))
+            riga.addStretch(1)
+            self.l_storia.addLayout(riga)
+
+    def _storia_apri(self):
+        self.storia_tutta = not self.storia_tutta
+        self._storia()
 
     def _costruisci_righe(self):
         s = self.s
@@ -506,6 +556,7 @@ class PannelloScheda(QWidget):
     def _campo(self, c, t):
         c.valore = t
         self.cambiato()
+        self._storia()
 
     def _testo(self, r, k, t):
         while len(r.testi) < len(self.s.colonne):

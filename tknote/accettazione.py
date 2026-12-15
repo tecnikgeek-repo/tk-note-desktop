@@ -245,6 +245,21 @@ def lavori_sul_mezzo(archivio, c, mezzo):
     return sorted(l, key=lambda x: x[1].data, reverse=True)
 
 
+def descrivi_lavoro(s):
+    """«15/12/2026 · Manutenzione auto n. 3 — Tagliando, Controllo freni»: una riga dei lavori già fatti."""
+    righe = ", ".join(" ".join(t.strip() for t in r.testi if t.strip()) for r in s.righe if not r.vuota)
+    return f"{giorno_scritto(s.data)} · {s.titolo}" + (f" — {righe}" if righe else "")
+
+
+def lavori_precedenti(archivio, nota, s):
+    """I lavori già fatti sulla vettura di una scheda aperta, senza lei stessa e senza la sua accettazione (o la sua
+    scheda dei lavori): hanno lo stesso numero."""
+    num = s.numero.strip()
+    return [(n, x) for n, x in lavori_sul_mezzo(archivio, cliente_di(archivio, nota.cartella), s.campi)
+            if n is not nota and (not nota.id or n.id != nota.id)
+            and not (num and x.numero.strip() == num and x.accettazione != s.accettazione)]
+
+
 def accettazioni(archivio):
     """Le accettazioni (anche quelle nel cestino: un numero già usato non si riusa)."""
     l = []
@@ -517,11 +532,13 @@ def accettazione(ctx, cartella=None, dove=None):
     togli = mini("cestino", "Togli dall'elenco del cliente", lambda: togli_mezzo(), "#cbd5e1", "ghost")
     rm.addWidget(togli)
     v.addWidget(riga_mezzi)
-    editor = EditorCampi(campi_da_mostrare(imp, ""))
-    v.addWidget(editor)
+    # subito sotto la vettura scelta: in fondo ai dati restava fuori dalla finestra e non si vedeva
     storia = etichetta("", "sotto")
     storia.setWordWrap(True)
+    storia.setTextFormat(Qt.TextFormat.PlainText)
     v.addWidget(storia)
+    editor = EditorCampi(campi_da_mostrare(imp, ""))
+    v.addWidget(editor)
 
     def indice():
         i = scelta.currentIndex()
@@ -534,9 +551,9 @@ def accettazione(ctx, cartella=None, dove=None):
         editor.ridisegna([Campo(x.nome) if dato_della_visita(x.nome) else x for x in dati])
         togli.setVisible(i is not None)
         fatti = lavori_sul_mezzo(a, stato["cliente"], stato["mezzi"][i]) if i is not None else []
-        righe = [f"{giorno_scritto(s.data)} · {s.nome}"
-                 + (" — " + ", ".join(" ".join(t for t in r.testi if t.strip()) for r in s.righe if not r.vuota)
-                    if any(not r.vuota for r in s.righe) else "") for _, s in fatti[:8]]
+        righe = [descrivi_lavoro(s) for _, s in fatti[:8]]
+        if len(fatti) > 8:
+            righe.append(f"e altri {len(fatti) - 8}, nella cartella del cliente")
         storia.setText(("Lavori già fatti:\n" + "\n".join(righe)) if righe else "")
         storia.setVisible(bool(righe))
 

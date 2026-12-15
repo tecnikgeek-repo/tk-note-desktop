@@ -134,6 +134,16 @@ def _nel_dialogo(q, fai):
     QTimer.singleShot(50, prova)
 
 
+def _storia(w):
+    """Le righe «Lavori già fatti» della scheda aperta."""
+    from PySide6.QtWidgets import QApplication, QFrame, QLabel
+    p = w._pagina_attuale().pannello
+    QApplication.processEvents()
+    QApplication.processEvents()
+    return [] if p.storia_f.isHidden() else [r.findChild(QLabel).text() for r in p.storia_f.findChildren(QFrame, "lavorofatto")
+                                             if not r.isHidden()]
+
+
 def _premi(d, testo):
     from PySide6.QtWidgets import QPushButton
     next(b for b in d.findChildren(QPushButton) if b.text() == testo).click()
@@ -367,7 +377,7 @@ def prove_accettazione(q, w, imp, a, foto=None):
     ok(stato["fondo"] < 90 and stato["scritta"] > 180, f"tendina leggibile ({stato['fondo']}, {stato['scritta']})")
 
     # dalla prima pagina dritti alla manutenzione: il cliente (cercato per targa), poi la vettura
-    from PySide6.QtWidgets import QListWidget, QPushButton
+    from PySide6.QtWidgets import QFrame, QListWidget, QPushButton
     from tknote.accettazione import cerca_clienti
     ok([c.id for c in cerca_clienti(a, "zz 999")] == [cid], "cliente trovato dalla targa")
     ok(cerca_clienti(a, "nessuno così") == [], "ricerca senza risultati")
@@ -403,7 +413,58 @@ def prove_accettazione(q, w, imp, a, foto=None):
     s6 = S.da_testo(nuove[0].testo) if nuove else None
     ok(stato["trovati"] == 1 and len(nuove) == 1 and nuove[0].cartella == cid and not s6.accettazione
        and s6.campi[0].valore == "ZZ999ZZ", "scheda della vettura scelta nella cartella del cliente")
+    # nella manutenzione si vedono i lavori già fatti su quella vettura, non quelli delle altre
+    q.processEvents()
+    l = _storia(w)
+    ok(l == [], f"nata dalla n. 3, la sola visita di quella vettura: niente da ripetere ({l})")
+    p = w._pagina_attuale().pannello
+    p._campo(p.s.campi[0], "nessuna")
+    ok(_storia(w) == [], "targa senza lavori: niente elenco")
+    p._campo(p.s.campi[0], "cd 456 ef")
+    q.processEvents()
+    l = _storia(w)
+    ok(len(l) == 3 and any("Tagliando" in x for x in l), f"targa cambiata: i suoi lavori, i tre più recenti ({l})")
+    p._storia_apri()
+    tutti = _storia(w)
+    ok(len(tutti) > 3, f"«Mostra tutti» ({len(tutti)})")
+    p._storia_apri()
+    if foto:
+        w.resize(1180, 900)
+        q.processEvents()
+        w.grab().save(foto.replace(".png", "-manutenzione-storia.png"))
+    prima_p = len(w.pila)
+    next(r for r in p.storia_f.findChildren(QFrame, "lavorofatto") if not r.isHidden()).clic.emit()
+    ok(len(w.pila) == prima_p + 1 and w._pagina_attuale().scheda.accettazione, "un clic apre il lavoro di prima")
     w.indietro()
+    ok(w._pagina_attuale().pannello is p, "e indietro si torna alla manutenzione")
+    w.indietro()
+    # una manutenzione nuova partita dalla vettura (senza accettazione): i lavori di prima ci sono subito
+    m_zz = next(x for x in leggi_mezzi(a.cartella(cid).campi) if x[0].valore == "ZZ999ZZ")
+    scheda_da_mezzo(w, a.cartella(cid), m_zz, m_auto)
+    l = _storia(w)
+    ok(len(l) == 1 and "Accettazione n. 3" in l[0], f"manutenzione da una vettura: i suoi lavori ({l})")
+    w.indietro()
+    # la scheda nata dall'accettazione non ripete la sua stessa accettazione
+    w.apri_nota(n)
+    s7 = w._pagina_attuale().scheda
+    ok(not any(f"n. {s7.numero} " in x or x.endswith(f"n. {s7.numero}") for x in _storia(w)), f"senza la sua accettazione ({_storia(w)})")
+    w.indietro()
+    # nell'accettazione lo storico è subito sotto la vettura, senza scorrere
+
+    def in_vista(d):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QScrollArea
+        q.processEvents()
+        st = next(x for x in d.findChildren(QLabel) if x.text().startswith("Lavori già fatti"))
+        vp = d.findChild(QScrollArea).viewport()
+        y = st.mapTo(vp, QPoint(0, 0)).y()
+        stato["y"], stato["alto"] = y, vp.height()
+        if foto:
+            d.grab().save(foto.replace(".png", "-accettazione-storia.png"))
+        _premi(d, "Annulla")
+    _nel_dialogo(q, in_vista)
+    accettazione(w, a.cartella(cid))
+    ok(0 <= stato["y"] and stato["y"] + 40 < stato["alto"], f"storico in vista nell'accettazione ({stato['y']} su {stato['alto']})")
 
 
 if __name__ == "__main__":
