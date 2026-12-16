@@ -4,7 +4,7 @@ Uso: QT_QPA_PLATFORM=offscreen python tests/test_nuove.py"""
 import os
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TKNOTE_DATA"] = tempfile.mkdtemp(prefix="tknote-nuove-")
@@ -48,6 +48,31 @@ def prove_dati():
        "riepilogo per il cliente, uguale al telefono")
     c.pagamenti.append(Pagamento(date(2026, 12, 4), 25496))
     ok(c.riepilogo("").endswith("*Fattura saldata, grazie!*"), "riepilogo di un conto saldato")
+    # rate e scadenze: stesse prove di test/conto_test.dart
+    from tknote import dati
+    from tknote.conto import piu_mesi
+    c = Conto("771", 51497, [Pagamento(date(2026, 11, 4), 26000)])
+    c.dividi(2, date(2026, 11, 12))
+    ok("Scadenze:\nScade il 12/11/2026 — 257,48 €\nScade il 12/12/2026 — 257,49 €\n\nPagamenti:" in c.testo, "testo delle rate")
+    r = Conto.da_testo(c.testo)
+    ok(r.testo == c.testo and len(r.pagamenti) == 1 and r.mancanti == [0, 25497], "le rate si rileggono, la più vecchia è pagata")
+    ok(r.riepilogo("").endswith("*Resta da saldare: 254,97 €*\n\nScadenze:\n12/12/2026 — 254,97 €"), "riepilogo con le scadenze")
+    r.pagamenti.append(Pagamento(date(2026, 12, 10), 25497))
+    ok(r.aperte == [] and r.riepilogo("").endswith("*Fattura saldata, grazie!*"), "saldato: nessuna scadenza")
+    ok(piu_mesi(date(2027, 1, 31), 1) == date(2027, 2, 28) and piu_mesi(date(2026, 12, 5), 1) == date(2027, 1, 5), "mesi corti e cambio d'anno")
+    c = Conto(importo=20000)
+    c.dividi(2, date(2026, 11, 12))
+    n = Nota(conto=True, titolo="Bar", testo=c.testo)
+    av = dati.avvisi_rate(n, datetime(2026, 11, 1))
+    ok([q for q, _ in av] == [datetime(2026, 11, 9, 9), datetime(2026, 11, 12, 9), datetime(2026, 12, 9, 9), datetime(2026, 12, 12, 9)],
+       "avvisi tre giorni prima e il giorno stesso")
+    ok([t for _, t in av[:2]] == ["Scade fra 3 giorni, il 12/11/2026: 100,00 € da incassare", "Scade oggi: 100,00 € da incassare"], "testo degli avvisi")
+    c.pagamenti.append(Pagamento(date(2026, 11, 2), 10000))
+    n.testo = c.testo
+    ok(not dati.scade_il(n, date(2026, 11, 12)) and dati.scade_il(n, date(2026, 12, 12)), "una rata pagata non avvisa più")
+    n.protetta = True
+    ok("€" not in dati.avvisi_rate(n, datetime(2026, 11, 3))[0][1], "conto protetto: niente cifre nell'avviso")
+
     # nel database un conto è lista = 2 (come sul telefono) e torna conto
     n = Nota(conto=True, testo=Conto(importo=1000).testo)
     m = n.mappa
@@ -130,6 +155,48 @@ def prove_interfaccia():
     w.apri_nota(n)
     ed = w._pagina_attuale()
     ok(ed.pannello.l_resta.text() == "254,96 €", "il conto si riapre uguale")
+    # due rate, la prima pagata e la seconda che scade oggi: avviso, calendario e riquadro «Oggi»
+    p = ed.pannello
+    conto_ui.finestra_rate = lambda parent, importo, sost: (2, conto_ui.piu_mesi(date.today(), -1))
+    p._dividi()
+    p.c.rate[-1].giorno = date.today()
+    p._rate_cambiate(False)
+    ok(p.l_quante_rate.text() == "2" and not p.l_differenza.isVisible(), "conto diviso in due rate")
+    if len(sys.argv) > 1:
+        w.resize(1100, 900)
+        q.processEvents()
+        w.grab().save(sys.argv[1])
+        w.resize(w.minimumSize())
+        q.processEvents()
+        w.grab().save(sys.argv[1].replace(".png", "-stretta.png"))
+    w.indietro()
+    n = a.nota(n.id)
+    ok("scade oggi" in CardNota(w, n)._anteprima(False), "la card dice quando scade")
+    from tknote.pagine import riquadro_oggi
+    ok(riquadro_oggi(w, a.note) is not None, "la rata di oggi sta nel riquadro «Oggi»")
+    suonati, vero = [], w._suona
+    w._suona = lambda nota, testo=None: suonati.append(testo)
+    adesso = datetime.now()
+    if adesso.hour >= 9:
+        w._promemoria_da = adesso.replace(hour=8, minute=59)
+        w._controlla_promemoria()
+        w._controlla_promemoria()
+        ok(suonati == ["Scade oggi: 254,96 € da incassare"], f"la rata avvisa una volta sola ({suonati})")
+    w._suona = vero
+    w.sezione("calendario")
+    q.processEvents()
+    if len(sys.argv) > 1:
+        w.resize(1100, 700)
+        q.processEvents()
+        w.grab().save(sys.argv[1].replace(".png", "-cal.png"))
+        w.resize(w.minimumSize())
+        q.processEvents()
+        import time
+        for _ in range(10):
+            q.processEvents()
+            time.sleep(.05)
+        w.grab().save(sys.argv[1].replace(".png", "-cal-stretta.png"))
+    w.apri_cartella(c)
     w.indietro()
 
     # foglio nuovo da compilare: si scrive, si salva da solo, si rilegge

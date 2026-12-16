@@ -6,12 +6,19 @@ Sta tutto nel testo della nota (nel database lista = 2), leggibile anche condivi
   Fattura n. 123
   Importo: 1.000,00 €
 
+  Scadenze:                          (solo se il conto è a rate)
+  Scade il 04/12/2026 — 500,00 €
+  Scade il 04/01/2027 — 500,00 €
+
   Pagamenti:
   04/12/2026 — 200,00 €
 
   Pagato: 200,00 €
   Resta da avere: 800,00 €
+
+Quali rate sono pagate non si scrive: i soldi arrivati coprono le rate dalla più vecchia.
 """
+import calendar
 import re
 from datetime import date
 
@@ -21,10 +28,54 @@ class Pagamento:
         self.giorno, self.centesimi = giorno, centesimi
 
 
+class Rata:
+    """Quanto e entro che giorno."""
+
+    def __init__(self, giorno, centesimi):
+        self.giorno, self.centesimi = giorno, centesimi
+
+
+def piu_mesi(d, n):
+    """Lo stesso giorno n mesi dopo; nei mesi corti l'ultimo giorno (31/01 → 28/02)."""
+    anni, mese = divmod(d.month - 1 + n, 12)
+    anno = d.year + anni
+    return date(anno, mese + 1, min(d.day, calendar.monthrange(anno, mese + 1)[1]))
+
+
 class Conto:
-    def __init__(self, fattura="", importo=0, pagamenti=None):
+    def __init__(self, fattura="", importo=0, pagamenti=None, rate=None):
         self.fattura, self.importo = fattura, importo
         self.pagamenti = pagamenti if pagamenti is not None else []
+        self.rate = rate if rate is not None else []
+
+    @property
+    def totale_rate(self):
+        return sum(r.centesimi for r in self.rate)
+
+    @property
+    def mancanti(self):
+        """Quanto manca a ogni rata, nell'ordine di self.rate: 0 = pagata."""
+        self.ordina()
+        soldi, out = self.pagato, []
+        for r in self.rate:
+            coperto = max(0, min(soldi, r.centesimi))
+            soldi -= coperto
+            out.append(r.centesimi - coperto)
+        return out
+
+    @property
+    def aperte(self):
+        """Le rate ancora da incassare, con quanto manca a ognuna. Conto saldato = nessuna."""
+        if self.saldato:
+            return []
+        m = self.mancanti
+        return [Rata(r.giorno, x) for r, x in zip(self.rate, m) if x > 0]
+
+    def dividi(self, quante, prima):
+        """Rate uguali, una al mese da «prima»; i centesimi che avanzano vanno sull'ultima."""
+        una = self.importo // quante
+        self.rate = [Rata(piu_mesi(prima, i), una if i < quante - 1 else self.importo - una * i)
+                     for i in range(quante)]
 
     @property
     def pagato(self):
@@ -40,11 +91,15 @@ class Conto:
 
     def ordina(self):
         self.pagamenti.sort(key=lambda p: p.giorno)
+        self.rate.sort(key=lambda r: r.giorno)
 
     @property
     def testo(self):
         self.ordina()
-        r = [f"Fattura n. {self.fattura.strip()}", f"Importo: {euro(self.importo)}", "", "Pagamenti:"]
+        r = [f"Fattura n. {self.fattura.strip()}", f"Importo: {euro(self.importo)}", ""]
+        if self.rate:
+            r += ["Scadenze:"] + [f"Scade il {giorno_scritto(x.giorno)} — {euro(x.centesimi)}" for x in self.rate] + [""]
+        r.append("Pagamenti:")
         if not self.pagamenti:
             r.append("nessuno")
         r += [f"{giorno_scritto(p.giorno)} — {euro(p.centesimi)}" for p in self.pagamenti]
@@ -71,6 +126,8 @@ class Conto:
             r.append("*Fattura saldata, grazie!*")
         else:
             r.append(f"*Resta da saldare: {euro(self.resta)}*")
+        if self.aperte:
+            r += ["", "Scadenze:"] + [f"{giorno_scritto(x.giorno)} — {euro(x.centesimi)}" for x in self.aperte]
         return "\n".join(r)
 
     @classmethod
@@ -78,13 +135,16 @@ class Conto:
         """Rilegge il testo scritto da `testo`; le righe che non riconosce le salta."""
         c = cls()
         for riga in (t or "").split("\n"):
-            m = _PAGAMENTO.match(riga)
+            m = _PAGAMENTO.match(riga) or _RATA.match(riga)
             if m:
                 soldi = centesimi_da(m[4])
                 g, me, a = int(m[1]), int(m[2]), int(m[3])
                 if soldi is not None and 1 <= me <= 12 and 1 <= g <= 31:
                     try:
-                        c.pagamenti.append(Pagamento(date(a, me, g), soldi))
+                        if m.re is _RATA:
+                            c.rate.append(Rata(date(a, me, g), soldi))
+                        else:
+                            c.pagamenti.append(Pagamento(date(a, me, g), soldi))
                     except ValueError:
                         pass
                 continue
@@ -103,9 +163,20 @@ _FATTURA = re.compile(r"^\s*fattura\s*(?:n\.|n°|nr\.?|numero)?\s*(.*)$", re.I)
 _IMPORTO = re.compile(r"^\s*importo\s*:?\s*(.+)$", re.I)
 _PAGAMENTO = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*[—–-]?\s*(.+)$")
 
+_RATA = re.compile(r"^\s*scade\s+il\s+(\d{1,2})/(\d{1,2})/(\d{4})\s*[—–-]?\s*(.+)$", re.I)
+
 
 def giorno_scritto(d):
     return f"{d.day:02d}/{d.month:02d}/{d.year}"
+
+
+def scadenza_breve(d):
+    """«scade oggi», «scade il 12/12», «scaduta il 12/12» (con l'anno solo se non è questo)."""
+    oggi = date.today()
+    if d == oggi:
+        return "scade oggi"
+    g = giorno_scritto(d)
+    return f"{'scaduta' if d < oggi else 'scade'} il {g[:5] if d.year == oggi.year else g}"
 
 
 def euro(centesimi):

@@ -439,6 +439,7 @@ def prove_accettazione(q, w, imp, a, foto=None):
     tutti = _storia(w)
     ok(len(tutti) > 3, f"«Mostra tutti» ({len(tutti)})")
     p._storia_apri()
+    q.processEvents()
     if foto:
         w.resize(1180, 900)
         q.processEvents()

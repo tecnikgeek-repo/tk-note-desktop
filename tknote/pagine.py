@@ -131,10 +131,13 @@ _MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "l
 def riquadro_oggi(ctx, note):
     """In cima alle note: gli appuntamenti di oggi, ripetuti compresi, in ordine d'orario (None se non ce ne sono)."""
     g = date.today()
-    oggi = [n for n in note if dati.cade_il(n, g)]
+    # le rate da incassare che scadono oggi (non quelle in Archivio)
+    oggi = [n for n in note if dati.cade_il(n, g) or (not n.archiviata and dati.scade_il(n, g))]
     if not oggi:
         return None
     def minuti(n):
+        if not dati.cade_il(n, g):
+            return -1  # la scadenza di una rata non ha un orario: in cima
         d = datetime.fromtimestamp(n.promemoria / 1000)
         return d.hour * 60 + d.minute
     oggi.sort(key=minuti)
@@ -385,7 +388,7 @@ class PaginaCalendario(Pagina):
 
     def __init__(self, ctx):
         super().__init__(ctx, "Calendario", scorre=False)
-        self.l_sotto.setText("I promemoria delle note, giorno per giorno")
+        self.l_sotto.setText("I promemoria delle note e le scadenze dei conti, giorno per giorno")
         riga = QHBoxLayout()
         riga.setSpacing(16)
         sinistra = QFrame(objectName="cardfissa")
@@ -402,14 +405,18 @@ class PaginaCalendario(Pagina):
         self.b_oggi = pulsante("Oggi", self.vai_a_oggi, "calendario")
         sv.addWidget(self.b_oggi, 0, Qt.AlignmentFlag.AlignHCenter)
         sv.addStretch(1)
+        sinistra.setMinimumWidth(self.cal.minimumWidth() + 22)  # mai tagliato: si stringe l'elenco a destra
         riga.addWidget(sinistra, 0)
         destra = QVBoxLayout()
         destra.setSpacing(8)
-        testa = QHBoxLayout()
+        testa = QVBoxLayout()  # uno sotto l'altro: affiancati si tagliavano nelle finestre medie
+        testa.setSpacing(8)
         self.l_giorno = etichetta("", "nome")
         self.l_giorno.setStyleSheet("font-size:16px; font-weight:800;")
-        testa.addWidget(self.l_giorno, 1)
-        testa.addWidget(pulsante("Promemoria per questo giorno", self._nuova, "sveglia"))
+        self.l_giorno.setWordWrap(True)
+        testa.addWidget(self.l_giorno)
+        testa.addWidget(pulsante("Promemoria per questo giorno", self._nuova, "sveglia"), 0,
+                        Qt.AlignmentFlag.AlignLeft)
         destra.addLayout(testa)
         from PySide6.QtWidgets import QScrollArea
         self.scroll_giorno = QScrollArea()
@@ -429,9 +436,10 @@ class PaginaCalendario(Pagina):
         # il puntino sotto i giorni con un promemoria (anche quelli ripetuti)
         anno, mese = self.cal.yearShown(), self.cal.monthShown()
         note = [n for n in self.ctx.archivio.note if n.promemoria]
+        scadenze = {r.giorno for n in self.ctx.archivio.note for r in dati.rate_aperte(n)}
         import calendar
         self.cal.segna(date(anno, mese, g) for g in range(1, calendar.monthrange(anno, mese)[1] + 1)
-                       if any(dati.cade_il(n, date(anno, mese, g)) for n in note))
+                       if date(anno, mese, g) in scadenze or any(dati.cade_il(n, date(anno, mese, g)) for n in note))
 
     def aggiorna(self):
         self._segna_giorni()
@@ -441,8 +449,9 @@ class PaginaCalendario(Pagina):
         self.l_giorno.setText(("Oggi, " if g == oggi else "") + f"{nome} {g.day} {dati.MESI_LUNGHI[g.month - 1]}"
                               + (f" {g.year}" if g.year != oggi.year else ""))
         svuota(self.elenco)
-        note = sorted((n for n in self.ctx.archivio.note if dati.cade_il(n, g)),
-                      key=lambda n: datetime.fromtimestamp(n.promemoria / 1000).time())
+        note = [n for n in self.ctx.archivio.note if dati.scade_il(n, g)]  # prima le rate, che non hanno un orario
+        note += sorted((n for n in self.ctx.archivio.note if dati.cade_il(n, g) and n not in note),
+                       key=lambda n: datetime.fromtimestamp(n.promemoria / 1000).time())
         if not note:
             self.elenco.addWidget(StatoVuoto("calendario", "Niente in programma",
                                              "Aggiungi un promemoria a una nota, o premi «Promemoria per questo "

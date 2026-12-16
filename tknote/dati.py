@@ -853,6 +853,37 @@ def cade_il(n, g):
     return x is not None and x.date() == g
 
 
+# rate dei conti: avvisano alle 9, qualche giorno prima e il giorno stesso (come sul telefono)
+ORA_SCADENZA, GIORNI_PRIMA_SCADENZA = 9, 3
+
+
+def rate_aperte(n):
+    """Le rate ancora da incassare di un conto (nessuna per le altre note e per i conti segnati come fatti)."""
+    if not n.conto or n.fatta:
+        return []
+    from tknote.conto import Conto
+    return Conto.da_testo(n.testo).aperte
+
+
+def scade_il(n, g):
+    """Vero se nel giorno «g» scade una rata ancora da incassare."""
+    return any(r.giorno == g for r in rate_aperte(n))
+
+
+def avvisi_rate(n, da):
+    """Gli avvisi delle rate dopo «da»: [(quando, testo)]."""
+    from tknote.conto import euro, giorno_scritto
+    out = []
+    for r in rate_aperte(n):
+        for prima in (GIORNI_PRIMA_SCADENZA, 0):
+            q = datetime(r.giorno.year, r.giorno.month, r.giorno.day, ORA_SCADENZA) - timedelta(days=prima)
+            if q > da:
+                quando = f"Scade fra {prima} giorni, il {giorno_scritto(r.giorno)}" if prima else "Scade oggi"
+                out.append((q, "Scadenza di un pagamento" if n.protetta else
+                            f"{quando}: {euro(r.centesimi)} da incassare"))
+    return out
+
+
 ORDINI = [("modifica", "Ultima modifica"), ("creazione", "Data di creazione"), ("titolo", "Ordine alfabetico"),
           ("colore", "Ordina per colore"), ("promemoria", "Promemoria")]
 

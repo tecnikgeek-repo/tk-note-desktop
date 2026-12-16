@@ -752,6 +752,9 @@ class MainWindow(QMainWindow):
             self.aggiorna_tutto()
         da = self._promemoria_da
         for n in self.archivio.note:
+            for q, testo in dati.avvisi_rate(n, da):
+                if q <= ora:
+                    self._suona(n, testo)
             if not n.promemoria or n.fatta:
                 continue
             p = dati.prossima(datetime.fromtimestamp(n.promemoria / 1000), n.ripeti, da)
@@ -760,7 +763,7 @@ class MainWindow(QMainWindow):
         self._promemoria_da = ora
         self.impostazioni.data["promemoria_da"] = ora.timestamp()  # salvato alla chiusura
 
-    def _suona(self, n):
+    def _suona(self, n, avviso=None):
         if self.vassoio is None:
             self.vassoio = QSystemTrayIcon(QIcon(render_icon(64)), self)
             self.vassoio.setToolTip(APP_TITLE)
@@ -772,7 +775,7 @@ class MainWindow(QMainWindow):
             self.vassoio.show()
         testo = n.come_testo.strip()
         self._nota_avvisata = n.id
-        self.vassoio.showMessage(n.nome_visibile, "Promemoria" if n.protetta or not testo else testo[:200],
+        self.vassoio.showMessage(n.nome_visibile, avviso if avviso else "Promemoria" if n.protetta or not testo else testo[:200],
                                  QIcon(render_icon(64)), 15000)
         QApplication.alert(self, 0)
 

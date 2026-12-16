@@ -1,15 +1,16 @@
-"""Conto da incassare dentro una nota: numero e importo della fattura, i pagamenti con la data e quanto resta da
-avere, ricalcolato a ogni pagamento; il riepilogo si manda al cliente. Gemello di lib/schermate/conto.dart."""
+"""Conto da incassare dentro una nota: numero e importo della fattura, i pagamenti con la data, le eventuali
+rate con le scadenze (che avvisano da sole) e quanto resta da avere; il riepilogo si manda al cliente. Gemello di lib/schermate/conto.dart."""
 from datetime import date
 from urllib.parse import quote
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import QDateEdit, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QDateEdit, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from tknote import ACCENTO_SCURO
 from tknote.comuni import apri_url, copia_testo, svuota
-from tknote.conto import Pagamento, centesimi_da, euro, giorno_scritto, importo_nel_campo
-from tknote.grafica import GRIGIO_500, NAVY, ROSSO, TkDialog, campo_data, conferma, etichetta, ic, pulsante, scegli
+from tknote.conto import Pagamento, Rata, centesimi_da, euro, giorno_scritto, importo_nel_campo, piu_mesi
+from tknote.dati import GIORNI_PRIMA_SCADENZA
+from tknote.grafica import GRIGIO_500, NAVY, ROSSO, TkDialog, avviso, campo_data, conferma, etichetta, ic, pulsante, scegli
 
 VERDE = "#16a34a"
 
@@ -103,6 +104,25 @@ class PannelloConto(QWidget):
         v.addWidget(cifre)
 
         testa = QHBoxLayout()
+        testa.addWidget(_titoletto("Rate e scadenze"))
+        testa.addStretch(1)
+        self.l_quante_rate = _titoletto("0")
+        testa.addWidget(self.l_quante_rate)
+        v.addLayout(testa)
+        self.elenco_rate = QVBoxLayout()
+        self.elenco_rate.setSpacing(6)
+        v.addLayout(self.elenco_rate)
+        self.l_differenza = etichetta("", "piccolo", True)
+        self.l_differenza.setStyleSheet(f"color:{ROSSO}; background:transparent; font-weight:700;")
+        v.addWidget(self.l_differenza)
+        bottoni = QHBoxLayout()
+        bottoni.setSpacing(10)
+        bottoni.addWidget(pulsante("Dividi in rate", self._dividi, "calendario"))
+        bottoni.addWidget(pulsante("Aggiungi una scadenza", lambda: self._rata(), "piu"))
+        bottoni.addStretch(1)
+        v.addLayout(bottoni)
+
+        testa = QHBoxLayout()
         testa.addWidget(_titoletto("Pagamenti"))
         testa.addStretch(1)
         self.l_quanti = _titoletto("0")
@@ -150,6 +170,7 @@ class PannelloConto(QWidget):
         self.p_saldato.setVisible(c.saldato)
         self.l_quanti.setText(str(len(c.pagamenti)))
         self.b_manda.setEnabled(bool(c.importo or c.pagamenti))
+        self._ridisegna_rate()
         svuota(self.elenco)
         if not c.pagamenti:
             l = etichetta("Ogni volta che il cliente ti dà qualcosa, aggiungi il pagamento: il resto si calcola da solo.",
@@ -159,11 +180,49 @@ class PannelloConto(QWidget):
         for p in c.pagamenti:
             self.elenco.addWidget(self._riga(p))
 
-    def _riga(self, p):
+    def _ridisegna_rate(self):
+        c = self.c
+        svuota(self.elenco_rate)
+        self.l_quante_rate.setText(str(len(c.rate)))
+        if not c.rate:
+            l = etichetta("Il cliente paga a rate? Scrivi quante sono e quando scadono: ti avviso io prima di ogni "
+                          "scadenza.", "piccolo", True)
+            l.setStyleSheet(f"color:{GRIGIO_500}; background:transparent; font-size:13px;")
+            self.elenco_rate.addWidget(l)
+        for r, manca in zip(list(c.rate), c.mancanti):
+            self.elenco_rate.addWidget(self._riga_rata(r, 0 if c.saldato else manca))
+        d = c.importo - c.totale_rate
+        self.l_differenza.setVisible(bool(c.rate and c.importo and d))
+        self.l_differenza.setText(
+            f"Le rate fanno {euro(c.totale_rate)}: " +
+            (f"mancano {euro(d)} per arrivare alla fattura." if d > 0 else f"{euro(-d)} in più della fattura."))
+
+    def _riga_rata(self, r, manca):
+        fra = (r.giorno - date.today()).days
+        vicina = fra <= GIORNI_PRIMA_SCADENZA
+        if manca == 0:
+            stato, tinta = "PAGATA", VERDE
+        elif fra < 0:
+            stato, tinta = "SCADUTA", ROSSO
+        else:
+            stato = "OGGI" if fra == 0 else ("DOMANI" if fra == 1 else f"FRA {fra} GIORNI")
+            tinta = ACCENTO_SCURO if vicina else GRIGIO_500
+        pill = QLabel(stato)
+        pill.setStyleSheet((f"background:{tinta}; color:#fff;" if manca == 0 or vicina else
+                            f"background:#f1f5f9; color:{tinta};") +
+                           " border-radius:10px; padding:3px 10px; font-size:11px; font-weight:800;")
+        testi = [(euro(r.centesimi), f"color:{NAVY}; font-weight:800; font-size:14px;"),
+                 (giorno_scritto(r.giorno), f"color:{GRIGIO_500}; font-weight:700;")]
+        if 0 < manca < r.centesimi:
+            testi.append((f"mancano {euro(manca)}", f"color:{ACCENTO_SCURO}; font-weight:700;"))
+        return self._riga(r, ("spunta", VERDE) if manca == 0 else ("calendario", self.colore), testi,
+                          "Cambia o togli la scadenza", self._rata, pill)
+
+    def _riga(self, p, icona=None, testi=None, tip="Cambia o togli il pagamento", apri=None, pill=None):
         b = QPushButton()
         b.setObjectName("rigapagamento")
         b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.setToolTip("Cambia o togli il pagamento")
+        b.setToolTip(tip)
         b.setStyleSheet("QPushButton#rigapagamento { background:#fff; border:1px solid rgba(15,23,42,.08);"
                         " border-radius:12px; min-height:46px; text-align:left; padding:0 14px; }"
                         f"QPushButton#rigapagamento:hover {{ border-color:{self.colore}; }}")
@@ -171,24 +230,65 @@ class PannelloConto(QWidget):
         h.setContentsMargins(14, 6, 14, 6)
         h.setSpacing(12)
         ico = QLabel()
-        ico.setPixmap(ic("spunta", self.colore, 18).pixmap(18, 18))
+        nome, tinta = icona or ("spunta", self.colore)
+        ico.setPixmap(ic(nome, tinta, 18).pixmap(18, 18))
         ico.setStyleSheet("background:transparent;")
         ico.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         h.addWidget(ico)
-        for testo, stile in ((euro(p.centesimi), f"color:{NAVY}; font-weight:800; font-size:14px;"),
-                             (giorno_scritto(p.giorno), f"color:{GRIGIO_500}; font-weight:700;")):
+        for testo, stile in testi or ((euro(p.centesimi), f"color:{NAVY}; font-weight:800; font-size:14px;"),
+                                      (giorno_scritto(p.giorno), f"color:{GRIGIO_500}; font-weight:700;")):
             l = QLabel(testo)
             l.setStyleSheet(stile + " background:transparent;")
             l.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             h.addWidget(l)
         h.addStretch(1)
+        if pill is not None:
+            pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            h.addWidget(pill, 0, Qt.AlignmentFlag.AlignVCenter)
         m = QLabel()
         m.setPixmap(ic("modifica", "#94a3b8", 16).pixmap(16, 16))
         m.setStyleSheet("background:transparent;")
         m.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         h.addWidget(m)
-        b.clicked.connect(lambda _=False, x=p: self._pagamento(x))
+        b.clicked.connect(lambda _=False, x=p: (apri or self._pagamento)(x))
         return b
+
+    # ── rate ──
+    def _rate_cambiate(self, avvisa):
+        self.c.ordina()
+        self.cambiato()
+        self._ridisegna()
+        if avvisa:
+            self.ctx.avvisa(f"Ti avviso {GIORNI_PRIMA_SCADENZA} giorni prima e il giorno della scadenza, alle 9")
+
+    def _rata(self, r=None):
+        c = self.c
+        if r is None:
+            inizio = Rata(piu_mesi(c.rate[-1].giorno if c.rate else date.today(), 1), max(0, c.importo - c.totale_rate))
+        else:
+            inizio = r
+        e = finestra_pagamento(self.ctx.finestra, inizio, rata=True, nuova=r is None)
+        if e is None:
+            return
+        if e == "togli":
+            if not conferma(self.ctx.finestra, "Togliere questa scadenza?",
+                            f"{giorno_scritto(r.giorno)} — {euro(r.centesimi)}", "Togli"):
+                return
+            c.rate.remove(r)
+        elif r is None:
+            c.rate.append(Rata(*e))
+        else:
+            r.giorno, r.centesimi = e
+        self._rate_cambiate(e != "togli")
+
+    def _dividi(self):
+        if self.c.importo <= 0:
+            avviso(self.ctx.finestra, "Prima scrivi l'importo della fattura.")
+            return
+        e = finestra_rate(self.ctx.finestra, self.c.importo, bool(self.c.rate))
+        if e is not None:
+            self.c.dividi(*e)
+            self._rate_cambiate(True)
 
     # ── pagamenti ──
     def _pagamento(self, p=None):
@@ -219,21 +319,54 @@ class PannelloConto(QWidget):
         manda_riepilogo(self.ctx, self.c, self.cliente())
 
 
-def finestra_pagamento(parent, p=None):
-    """(giorno, centesimi) da salvare; «togli»; None se annullato."""
+def finestra_rate(parent, importo, sostituisce):
+    """(quante, giorno della prima) oppure None: le altre vengono una al mese."""
     d = TkDialog(parent, 400)
-    d.testa(None, "Nuovo pagamento" if p is None else "Pagamento")
+    d.testa(None, "Dividi in rate")
+    quante = QComboBox()
+    quante.addItems([f"{i} rate" for i in range(2, 37)])
+    d.corpo.addWidget(quante)
+    g = piu_mesi(date.today(), 1)
+    giorno = QDateEdit(QDate(g.year, g.month, g.day))
+    campo_data(giorno)
+    giorno.setDisplayFormat("'La prima scade' dddd d MMMM yyyy")
+    d.corpo.addWidget(giorno)
+    nota = QLabel()
+    nota.setWordWrap(True)
+    nota.setStyleSheet("color:#cbd5e1; background:transparent; font-size:13px;")
+    d.corpo.addWidget(nota)
+
+    def scrivi():
+        nota.setText(f"{euro(importo // (quante.currentIndex() + 2))} l'una, una al mese. Poi clicca una rata per "
+                     "cambiarne giorno o importo." + (" Le scadenze di adesso vengono sostituite." if sostituisce else ""))
+    quante.currentIndexChanged.connect(lambda _: scrivi())
+    scrivi()
+    d.pulsanti([("Annulla", "ghost", d.reject), ("Dividi", "accento", d.accept)])
+    if not d.exec():
+        return None
+    return quante.currentIndex() + 2, giorno.date().toPython()
+
+
+def finestra_pagamento(parent, p=None, rata=False, nuova=None):
+    """(giorno, centesimi) da salvare; «togli»; None se annullato. Serve ai pagamenti e alle rate."""
+    nuova = p is None if nuova is None else nuova
+    esempio = "Importo della rata, es. 250" if rata else "Quanto ti ha dato, es. 200 o 150,50"
+    d = TkDialog(parent, 400)
+    if rata:
+        d.testa(None, "Nuova scadenza" if nuova else "Scadenza")
+    else:
+        d.testa(None, "Nuovo pagamento" if nuova else "Pagamento")
     campo = QLineEdit(importo_nel_campo(p.centesimi) if p else "")
-    campo.setPlaceholderText("Quanto ti ha dato, es. 200 o 150,50")
+    campo.setPlaceholderText(esempio)
     d.corpo.addWidget(campo)
-    errore = QLabel("Scrivi quanto ti ha dato, es. 200 o 150,50")
+    errore = QLabel("Scrivi quanto deve darti, es. 250" if rata else "Scrivi quanto ti ha dato, es. 200 o 150,50")
     errore.setStyleSheet("color:#fca5a5; font-weight:700; background:transparent;")
     errore.hide()
     d.corpo.addWidget(errore)
     g = p.giorno if p else date.today()
     giorno = QDateEdit(QDate(g.year, g.month, g.day))
     campo_data(giorno)
-    giorno.setDisplayFormat("dddd d MMMM yyyy")
+    giorno.setDisplayFormat("'Scade' dddd d MMMM yyyy" if rata else "dddd d MMMM yyyy")
     d.corpo.addWidget(giorno)
     esito = {"v": None}
 
@@ -247,7 +380,7 @@ def finestra_pagamento(parent, p=None):
     campo.returnPressed.connect(salva)
     campo.textEdited.connect(lambda _: errore.hide())
     voci = [("Annulla", "ghost", d.reject), ("Salva", "accento", salva)]
-    if p is not None:
+    if not nuova:
         voci.insert(0, ("Togli", "ghost", lambda: (esito.__setitem__("v", "togli"), d.accept())))
     d.pulsanti(voci)
     campo.setFocus()

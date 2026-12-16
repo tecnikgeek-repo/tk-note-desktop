@@ -309,7 +309,7 @@ class EditorNota(Pagina):
     def _niente_da_salvare(self):
         n = self.n
         return n.id == 0 and (n.vuota or (n.conto and not n.titolo.strip() and not self.conto.fattura
-                                          and not self.conto.importo and not self.conto.pagamenti))
+                                          and not self.conto.importo and not self.conto.pagamenti and not self.conto.rate))
 
     def conferma_salva(self):
         """Il tasto «Salva»: da qui in poi resta, e le modifiche dopo si salvano da sole."""

@@ -368,14 +368,15 @@ class CardNota(Cliccabile):
             prima = " · ".join(x for x in ((s.nome if n.titolo.strip() else ""), s.oggetto, giorno_scritto(s.data)) if x)
             return prima + (f"\nTotale {euro(s.totale)}" if s.totale else "")
         if n.conto:
-            from tknote.conto import Conto, euro
+            from tknote.conto import Conto, euro, scadenza_breve
             c = Conto.da_testo(n.testo)
             fattura = f"Fattura n. {c.fattura}\n" if c.fattura else ""
             if c.saldato:
                 return fattura + "Saldato"
             if c.resta < 0:
                 return fattura + f"Pagato in più {euro(-c.resta)}"
-            return fattura + f"Resta da avere {euro(c.resta)}"
+            da = c.aperte
+            return fattura + f"Resta da avere {euro(c.resta)}" + (f" · {scadenza_breve(da[0].giorno)}" if da else "")
         massimo = 6 if griglia else 3
         if n.lista:
             righe = [r for r in n.righe if r.testo.strip()]
