@@ -19,7 +19,7 @@ from tknote import (ACCENTO, ACCENTO_SCURO, APP_TITLE, URL_SORGENTE, VERSION, ca
 from tknote.comuni import Sicurezza, chiedi_pin
 from tknote.dati import Archivio, Nota, RigaLista, apri_database
 from tknote.editor import EditorNota, Lettore
-from tknote.grafica import (TkDialog, stile_completo, avviso, conferma, etichetta, ic, mini, ombra, pulsante)
+from tknote.grafica import (GRIGIO_500, TkDialog, stile_completo, avviso, conferma, etichetta, ic, mini, ombra, pulsante)
 from tknote.icona_app import render_icon
 from tknote.pagine import (PaginaArchivio, PaginaCalendario, PaginaCartella, PaginaCartelle, PaginaCerca,
                            PaginaCestino, PaginaImpostazioni, PaginaNote)
@@ -373,7 +373,6 @@ class MainWindow(QMainWindow):
     def _testata(self):
         t = QFrame(objectName="testata")
         t.setFixedHeight(76)
-        ombra(t, 28, 6, 60)
         h = QHBoxLayout(t)
         h.setContentsMargins(16, 10, 14, 10)
         h.setSpacing(12)
@@ -431,7 +430,7 @@ class MainWindow(QMainWindow):
             bt = QPushButton("  " + testo)
             bt.setObjectName("nav")
             bt.setCheckable(True)
-            bt.setIcon(ic(icona, "#334155", 18))
+            bt.setIcon(ic(icona, GRIGIO_500, 18))
             bt.setIconSize(QSize(18, 18))
             bt.setCursor(Qt.CursorShape.PointingHandCursor)
             bt.clicked.connect(lambda _=False, x=k: self.sezione(x))
@@ -469,7 +468,7 @@ class MainWindow(QMainWindow):
         for chiave, bt in self.b_nav.items():
             bt.setChecked(chiave == k)
         for chiave, icona in ((s[0], s[2]) for s in SEZIONI if s):
-            self.b_nav[chiave].setIcon(ic(icona, ACCENTO_SCURO if chiave == k else "#334155", 18))
+            self.b_nav[chiave].setIcon(ic(icona, ACCENTO_SCURO if chiave == k else GRIGIO_500, 18))
         self._mostra(self.radici[k])
 
     def _apri(self, p):

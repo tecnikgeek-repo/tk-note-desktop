@@ -143,8 +143,7 @@ def riquadro_oggi(ctx, note):
     oggi.sort(key=minuti)
     w = QWidget(objectName="oggi")
     w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-    w.setStyleSheet("QWidget#oggi { background:rgba(234,88,12,.08); border:2px solid rgba(234,88,12,.35);"
-                    " border-radius:16px; }")
+    w.setStyleSheet("QWidget#oggi { background:#ffffff; border-radius:16px; }")
     v = QVBoxLayout(w)
     v.setContentsMargins(14, 12, 14, 14)
     v.setSpacing(10)
@@ -155,7 +154,7 @@ def riquadro_oggi(ctx, note):
     i.setStyleSheet("background:transparent; border:none;")
     h.addWidget(i)
     t = QLabel("Oggi")
-    t.setStyleSheet(f"color:{ACCENTO_SCURO}; font-size:16px; font-weight:800; background:transparent; border:none;")
+    t.setStyleSheet(f"color:{NAVY}; font-size:16px; font-weight:800; background:transparent; border:none;")
     h.addWidget(t)
     d = QLabel(f"{_GIORNI[g.weekday()]} {g.day} {_MESI_LUNGHI[g.month - 1]}")
     d.setStyleSheet("color:#64748b; font-size:13px; background:transparent; border:none;")

@@ -1,4 +1,4 @@
-"""Grafica comune di tk-clienti e tk-note per computer (FILE IDENTICO nei due: i colori
+"""Grafica comune di tk-clienti, tk-note e tk-acconti per computer (FILE IDENTICO nei tre: i colori
 vengono da __init__.py): colori, foglio di stile, icone a tratto, finestre TK (stesso stile degli altri
 software TK: scheda navy arrotondata, senza barra di sistema)."""
 import os
@@ -36,20 +36,28 @@ def colore_nota(i):
 ASPETTO_DOC = {"pdf": ("pdf", "#dc2626"), "excel": ("tabella", "#16a34a"), "word": ("doc", "#2563eb"),
                "immagine": ("immagine", "#9333ea"), "altro": ("file", GRIGIO_500)}
 
+_A = QColor(ACCENTO)
+TENUE = f"rgba({_A.red()},{_A.green()},{_A.blue()},.11)"
+
 STILE = f"""
-QMainWindow {{ background:#eef1f6; }}
+QMainWindow {{ background:#f4f5f7; }}
 QWidget {{ font-size:13px; color:{NAVY}; }}
 QWidget#tela, QWidget#pagina {{ background:transparent; }}
 QScrollArea {{ background:transparent; border:0; }}
-QFrame#testata {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {NAVY},stop:1 #1b2a4a); border-radius:16px; }}
+QFrame#testata, QFrame#riepilogo {{ background:{NAVY}; border-radius:16px; }}
+QFrame#rcifra {{ background:transparent; border:0; }}
+QLabel#rnome {{ color:{GRIGIO_400}; font-size:11px; font-weight:700; }}
+QLabel#rprimo {{ color:#fff; font-size:34px; font-weight:800; }}
+QLabel#rvalore {{ color:#fff; font-size:21px; font-weight:800; }}
+QLabel#rsotto {{ color:{GRIGIO_300}; font-size:12px; font-weight:600; }}
 QFrame#barra {{ background:#ffffff; border-radius:16px; }}
-QFrame#card {{ background:#ffffff; border-radius:14px; }}
+QFrame#card {{ background:#ffffff; border-radius:16px; }}
 QFrame#card:hover {{ background:{GRIGIO_50}; }}
-QFrame#cardfissa {{ background:#ffffff; border-radius:14px; }}
+QFrame#cardfissa {{ background:#ffffff; border-radius:16px; }}
 QLabel#marchio {{ color:#fff; font-size:19px; font-weight:800; }}
 QLabel#sotto {{ color:{GRIGIO_300}; font-size:12px; font-weight:600; }}
 QLabel#titolosezione {{ color:{GRIGIO_500}; font-size:11px; font-weight:800; letter-spacing:1.5px; }}
-QLabel#titolopagina {{ color:{NAVY}; font-size:20px; font-weight:800; }}
+QLabel#titolopagina {{ color:{NAVY}; font-size:22px; font-weight:800; }}
 QLabel#nome {{ color:{NAVY}; font-size:14px; font-weight:800; }}
 QLabel#piccolo {{ color:{GRIGIO_500}; font-size:12px; font-weight:600; }}
 QLabel#vuototitolo {{ color:{NAVY}; font-size:16px; font-weight:800; }}
@@ -59,19 +67,19 @@ QPushButton:hover {{ background:{GRIGIO_100}; border-color:{GRIGIO_400}; }}
 QPushButton:disabled {{ color:{GRIGIO_300}; background:{GRIGIO_50}; }}
 QPushButton#ghost {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff; }}
 QPushButton#ghost:hover {{ background:rgba(255,255,255,.18); }}
-QPushButton#accento {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {ACCENTO_2},stop:1 {ACCENTO_SCURO});
+QPushButton#accento {{ background:{ACCENTO};
   border:0; color:#fff; font-weight:800; padding:0 18px; }}
-QPushButton#accento:hover {{ background:{ACCENTO}; }}
+QPushButton#accento:hover {{ background:{ACCENTO_SCURO}; }}
 QPushButton#mini {{ min-width:34px; max-width:34px; min-height:34px; max-height:34px; padding:0; border-radius:10px; }}
 QPushButton#miniscuro {{ min-width:36px; max-width:36px; min-height:36px; max-height:36px; padding:0; border-radius:10px;
   background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); }}
 QPushButton#miniscuro:hover {{ background:rgba(255,255,255,.2); }}
 QPushButton#nav {{ background:transparent; border:0; border-radius:10px; text-align:left; padding:0 12px;
-  min-height:40px; color:{NAVY_3}; font-weight:700; font-size:13.5px; }}
+  min-height:42px; color:{GRIGIO_500}; font-weight:700; font-size:13.5px; }}
 QPushButton#nav:hover {{ background:{GRIGIO_100}; }}
-QPushButton#nav:checked {{ background:{ACCENTO_CHIARO}; color:{ACCENTO_SCURO}; }}
+QPushButton#nav:checked {{ background:{TENUE}; color:{ACCENTO_SCURO}; font-weight:800; }}
 QPushButton#pastiglia {{ background:#fff; border:1px solid {GRIGIO_200}; border-radius:15px; min-height:30px;
-  padding:0 12px; color:{GRIGIO_500}; font-weight:800; font-size:12px; }}
+  padding:0 9px; color:{GRIGIO_500}; font-weight:800; font-size:12px; }}
 QPushButton#pastiglia:checked {{ background:{NAVY}; border-color:{NAVY}; color:#fff; }}
 QPushButton#link {{ background:transparent; border:0; color:{ACCENTO_SCURO}; font-weight:800; padding:0 4px;
   min-height:24px; }}
@@ -716,7 +724,11 @@ class CalendarioTk(QCalendarWidget):
         self.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
         self.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
         self.setHorizontalHeaderFormat(QCalendarWidget.HorizontalHeaderFormat.ShortDayNames)
-        self.setMinimumSize(300, 280)
+        self.setMinimumSize(312, 306)
+        # margini veri, non «padding»: le frecce e l'ultima riga non toccano mai gli angoli tondi
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.layout().setContentsMargins(12, 12, 12, 10)
+        self.layout().setSpacing(6)
         testa = QTextCharFormat()
         testa.setForeground(QColor(GRIGIO_400))
         testa.setBackground(QColor("#ffffff"))
@@ -735,14 +747,15 @@ class CalendarioTk(QCalendarWidget):
                 b.setToolTip("Mese prima" if icona == "indietro" else "Mese dopo")
         self.setStyleSheet(
             "QCalendarWidget { background:#fff; border-radius:14px; }"
-            " QCalendarWidget QWidget#qt_calendar_navigationbar { background:#fff; border-top-left-radius:14px;"
-            " border-top-right-radius:14px; padding:6px 6px 2px 6px; }"
+            " QCalendarWidget QWidget#qt_calendar_navigationbar { background:#fff; }"
             f" QCalendarWidget QToolButton {{ color:{NAVY}; font-size:15px; font-weight:800; background:transparent;"
-            " border:0; border-radius:10px; padding:6px 10px; min-height:28px; }"
+            " border:0; border-radius:9px; padding:0 5px; min-height:32px; max-height:32px; }"
             f" QCalendarWidget QToolButton:hover {{ background:{GRIGIO_100}; }}"
             " QCalendarWidget QToolButton::menu-indicator { image:none; width:0; }"
             " QCalendarWidget QToolButton#qt_calendar_prevmonth, QCalendarWidget QToolButton#qt_calendar_nextmonth"
-            f" {{ min-width:34px; max-width:34px; padding:0; background:{GRIGIO_50}; border:1px solid {GRIGIO_200}; }}"
+            f" {{ min-width:32px; max-width:32px; padding:0; background:{GRIGIO_100}; }}"
+            " QCalendarWidget QToolButton#qt_calendar_prevmonth:hover, QCalendarWidget QToolButton#qt_calendar_nextmonth:hover"
+            f" {{ background:{GRIGIO_200}; }}"
             f" QCalendarWidget QSpinBox {{ background:#fff; border:1px solid {GRIGIO_200}; border-radius:8px;"
             f" color:{NAVY}; font-size:15px; font-weight:800; padding:2px 6px; selection-background-color:{ACCENTO}; }}"
             " QCalendarWidget QMenu { background:#fff; }"
@@ -790,7 +803,16 @@ class CalendarioTk(QCalendarWidget):
 def campo_data(campo):
     """Un QDateEdit / QDateTimeEdit con la tendina del calendario TK al posto di quella di Qt."""
     campo.setCalendarPopup(True)
-    campo.setCalendarWidget(CalendarioTk())
+    c = CalendarioTk()
+    campo.setCalendarWidget(c)
+    c.setStyleSheet(c.styleSheet().replace("border-radius:14px;", f"border-radius:14px; border:1px solid {GRIGIO_200};", 1))
+    # la finestrella di Qt è un rettangolo con l'ombra di Windows: trasparente, resta solo la scheda tonda
+    f = c.window()
+    if f is not campo.window():
+        f.setWindowFlags(f.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
+        f.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        f.setStyleSheet("QCalendarPopup { background:transparent; border:0; }")
+        f.layout().setContentsMargins(0, 6, 0, 6)
     return campo
 
 
@@ -991,6 +1013,84 @@ def colonne(*larghezze):
         h.addLayout(v, f)
         cols.append(v)
     return w, cols
+
+
+class Barre(QWidget):
+    """Grafico a barre piccolo per il fondo scuro: voci = [(etichetta, valore)], `viva` = indice della barra in evidenza."""
+
+    def __init__(self, titolo, voci, viva=-1):
+        super().__init__()
+        self.titolo, self.voci, self.viva = titolo, voci, viva % len(voci)
+        self.setFixedHeight(92)
+        self.setMinimumWidth(170)
+        self.setMaximumWidth(320)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAccessibleName(titolo)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h, n = self.width(), self.height(), len(self.voci)
+        f = QFont(self.font())
+        f.setPixelSize(10)
+        f.setWeight(QFont.Weight.Bold)
+        p.setFont(f)
+        p.setPen(QColor(GRIGIO_400))
+        p.drawText(QRectF(0, 0, w, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.titolo.upper())
+        massimo, passo = max([v for _, v in self.voci] + [.01]), w / n
+        for k, (nome, v) in enumerate(self.voci):
+            alto = max(3.0, 50 * v / massimo)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(ACCENTO_2 if k == self.viva else "#475569" if v else NAVY_3))
+            p.drawRoundedRect(QRectF(k * passo + passo * .2, 74 - alto, passo * .6, alto), 3, 3)
+            p.setPen(QColor("#ffffff" if k == self.viva else GRIGIO_400))
+            p.drawText(QRectF(k * passo - 4, h - 15, passo + 8, 14), Qt.AlignmentFlag.AlignCenter, nome)
+
+
+class _Riepilogo(QFrame):
+    """Il grafico è un di più: se i numeri non ci stanno sparisce lui, senza allargare la pagina."""
+
+    def __init__(self, grafico):
+        super().__init__(objectName="riepilogo")
+        self.grafico = grafico
+
+    def _serve(self):
+        h = self.layout()
+        m, voci = h.contentsMargins(), [h.itemAt(i) for i in range(h.count())]
+        voci = [i for i in voci if i.widget() and i.widget() is not self.grafico]
+        return m.left() + m.right() + sum(i.sizeHint().width() for i in voci) + h.spacing() * (len(voci) - 1)
+
+    def minimumSizeHint(self):  # noqa: N802
+        return QSize(self._serve(), super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):  # noqa: N802
+        if self.grafico:
+            self.grafico.setVisible(e.size().width() >= self._serve() + 2 * self.layout().spacing() + 170)
+        super().resizeEvent(e)
+
+
+def riepilogo(voci, grafico=None):
+    """Fascia scura coi numeri che contano: voci = [(nome, valore, sotto, al clic)]; la prima è quella principale."""
+    c = _Riepilogo(grafico)
+    h = QHBoxLayout(c)
+    h.setContentsMargins(22, 16, 22, 14)
+    h.setSpacing(30)
+    for k, (nome, valore, sotto, al_clic) in enumerate(voci):
+        q = Cliccabile("rcifra") if al_clic else QWidget()
+        if al_clic:
+            q.clic.connect(al_clic)
+        v = QVBoxLayout(q)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(2)
+        v.addWidget(etichetta(nome.upper(), "rnome"))
+        v.addWidget(etichetta(str(valore), "rvalore" if k else "rprimo"))
+        if sotto:
+            v.addWidget(etichetta(sotto, "rsotto"))
+        h.addWidget(q, 0, Qt.AlignmentFlag.AlignVCenter)
+    h.addStretch(1)
+    if grafico:
+        h.addWidget(grafico, 1000)  # si stringe lui, i numeri restano interi
+    return c
 
 
 def stile_completo():
