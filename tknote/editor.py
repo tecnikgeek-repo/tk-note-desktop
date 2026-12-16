@@ -14,7 +14,7 @@ from tknote.comuni import (Pagina, apri_con_altro, apri_url, azioni_documento, c
                            scegli_cartella, svuota)
 from tknote.dati import RigaLista
 from tknote.grafica import (ASPETTO_DOC, COLORI_NOTA, GRIGIO_500, NAVY, LayoutFluido, StatoVuoto, colore_nota,
-                            etichetta, ic, mini, pulsante)
+                            etichetta, ic, mini, pulsante, scelta)
 from tknote.link import AZIONI, ICONE, trova_collegamenti
 
 
@@ -104,12 +104,18 @@ class RigaVoce(QWidget):
 
 
 class EditorNota(Pagina):
-    def __init__(self, ctx, n):
+    """Note e liste si salvano da sole. Una scheda o un conto appena creati (nuova) restano solo se lo decide l'utente:
+    c'è il tasto «Salva», e uscendo senza averlo premuto si chiede. Intanto quello che si scrive è al sicuro
+    nell'archivio (se il computer si spegne non si perde): «Non salvare» lo toglie."""
+
+    def __init__(self, ctx, n, nuova=False):
         super().__init__(ctx, "", indietro=True, scorre=False)
         self.n = n
         self.voci = []
         self.testo = None
         self._scarta = False
+        self.da_confermare = bool((n.scheda or n.conto) and (nuova or n.id == 0))
+        self._toccata = False
         self._timer = QTimer(self, singleShot=True, interval=900, timeout=self.salva)
         self._timer_link = QTimer(self, singleShot=True, interval=350, timeout=self._collegamenti)
         self._salvata = self._istantanea() if n.id else None
@@ -118,6 +124,10 @@ class EditorNota(Pagina):
         self.b_colore = mini("colore", "Colore", self._menu_colore)
         self.b_prom = mini("sveglia", "Promemoria", self._promemoria)
         self.b_lock = mini("lucchetto", "Proteggi con il PIN", self._protezione)
+        self.b_salva = pulsante("Salva", self.conferma_salva, "spunta", "accento", "#ffffff",
+                                "Tienila nella cartella")
+        self.b_salva.setVisible(self.da_confermare)
+        self.azioni.addWidget(self.b_salva)
         for b in (self.b_colore, self.b_prom, self.b_lock):
             self.azioni.addWidget(b)
         self.azioni.addWidget(mini("altro", "Altro", self._altro))
@@ -275,6 +285,7 @@ class EditorNota(Pagina):
             n.testo = self.testo.toPlainText()
 
     def modificato(self):
+        self._toccata = True
         self._timer.start()
         self._timer_link.start()
 
@@ -284,8 +295,7 @@ class EditorNota(Pagina):
             return
         self._leggi()
         n = self.n
-        if n.id == 0 and (n.vuota or (n.conto and not n.titolo.strip() and not self.conto.fattura
-                                       and not self.conto.importo and not self.conto.pagamenti)):
+        if self._niente_da_salvare():
             return
         ist = self._istantanea()
         if ist == self._salvata:
@@ -296,7 +306,53 @@ class EditorNota(Pagina):
         self.ctx.archivio.nota_aperta = n.uid
         self._aspetto()
 
+    def _niente_da_salvare(self):
+        n = self.n
+        return n.id == 0 and (n.vuota or (n.conto and not n.titolo.strip() and not self.conto.fattura
+                                          and not self.conto.importo and not self.conto.pagamenti))
+
+    def conferma_salva(self):
+        """Il tasto «Salva»: da qui in poi resta, e le modifiche dopo si salvano da sole."""
+        if self.n.id == 0:
+            self._leggi()
+            if self._niente_da_salvare():
+                self.ctx.avvisa("Scrivi prima il cliente o l'importo")
+                return
+        self.da_confermare = False
+        self.b_salva.hide()
+        self.salva()
+        self._aspetto()
+        dove = self.ctx.archivio.nome_percorso(self.n.cartella) if self.n.cartella else ""
+        self.ctx.avvisa(f"Salvata in «{dove}»" if dove and self.n.scheda else f"Salvato in «{dove}»" if dove
+                        else "Salvata" if self.n.scheda else "Salvato")
+
+    def chiedi_se_tenere(self):
+        """Uscendo da una scheda o un conto nuovo senza aver premuto «Salva»."""
+        if not self.da_confermare or self._scarta:
+            return
+        self._leggi()
+        self.da_confermare = False
+        if self.n.id == 0 and (not self._toccata or self._niente_da_salvare()):
+            self._butta()  # aperta e richiusa senza scrivere niente
+            return
+        nome = self.scheda.titolo if self.scheda is not None else "conto da incassare"
+        la = "la" if self.scheda is not None else "lo"
+        # chiusa con Esc = si tiene: un lavoro scritto non si butta per sbaglio
+        if scelta(self.ctx.finestra, f"Salvare {nome}?",
+                  f"Se era solo una prova, premi «Non salvare» e non resta niente. Se {la} salvi, {la} ritrovi "
+                  + ("nella cartella." if self.n.cartella else "fra le note."),
+                  [("Non salvare", "ghost"), ("Salva", "accento")]) == 0:
+            self._butta()
+
+    def _butta(self):
+        self._timer.stop()
+        self._timer_link.stop()
+        self._scarta = True
+        if self.n.id:
+            self.ctx.archivio.elimina(self.n)
+
     def lascia(self):
+        self.chiedi_se_tenere()
         self.salva()
         self.ctx.archivio.nota_aperta = None
 
@@ -326,6 +382,8 @@ class EditorNota(Pagina):
                                ACCENTO_SCURO if n.protetta else NAVY, 18))
         self.b_lock.setToolTip("Togli la protezione" if n.protetta else "Proteggi con il PIN")
         parti = [f"Modificata {dati.data_ora(n.modificata)}" if n.id else "Nuova: si salva da sola mentre scrivi"]
+        if self.da_confermare:
+            parti = ["Nuova: premi «Salva» per tenerla" if n.scheda else "Nuovo: premi «Salva» per tenerlo"]
         p = prossimo_promemoria(n)
         if p is not None:
             parti.append(f"Promemoria {dati.data_ora(int(p.timestamp() * 1000))}" +

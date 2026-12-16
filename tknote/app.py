@@ -501,10 +501,11 @@ class MainWindow(QMainWindow):
             return
         self.indietro()
 
-    def apri_nota(self, n):
+    def apri_nota(self, n, nuova=False):
+        """nuova = una scheda appena creata: resta solo con «Salva»."""
         if n.protetta and not chiedi_pin(self, self.sicurezza):
             return
-        self._apri(EditorNota(self, n))
+        self._apri(EditorNota(self, n, nuova))
 
     def nuova_nota(self, lista, cartella=None, promemoria=0, conto=False):
         if isinstance(self._pagina_attuale(), PaginaCartella) and cartella is None and promemoria == 0:
@@ -815,6 +816,10 @@ class MainWindow(QMainWindow):
             self.toast.mostra(self.toast.testo.text(), self.toast._f)
 
     def closeEvent(self, e):
+        if not self.chiusura_per_aggiornamento:
+            for x in reversed(self.pila):  # anche una scheda nuova sotto a un'altra pagina
+                if isinstance(x, EditorNota):
+                    x.chiedi_se_tenere()
         coppia.battito(chiuso=True)
         p = self._pagina_attuale()
         if isinstance(p, EditorNota):

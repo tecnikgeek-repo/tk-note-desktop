@@ -81,6 +81,16 @@ def prove_interfaccia():
     q = tkapp._prepara_app()
     a = tkapp.apri_archivio()
     w = tkapp.MainWindow(Settings(), a)
+
+    # le prove che non riguardano «Salva»: prima di uscire si preme, come fa l'utente
+    esci = w.indietro
+
+    def indietro():
+        p = w._pagina_attuale()
+        if getattr(p, "da_confermare", False) and (p.n.id or p._toccata):
+            p.conferma_salva()
+        esci()
+    w.indietro = indietro
     w.show()
     q.processEvents()
     c = a.salva_cartella(Cartella(nome="Rettifiche", cliente=True))

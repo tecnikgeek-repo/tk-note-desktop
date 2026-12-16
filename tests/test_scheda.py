@@ -74,6 +74,17 @@ def prove_gui(foto=None):
     imp.setValue("settore", "auto")
     a = tkapp.apri_archivio()
     w = tkapp.MainWindow(imp, a)
+
+    # le prove che non riguardano «Salva»: prima di uscire si preme, come fa l'utente
+    esci = w.indietro
+
+    def indietro():
+        p = w._pagina_attuale()
+        if getattr(p, "da_confermare", False) and (p.n.id or p._toccata):
+            p.conferma_salva()
+        esci()
+    w.indietro = indietro
+    w.esci = esci
     w.resize(1200, 860)
     w.show()
     q.processEvents()
@@ -464,6 +475,48 @@ def prove_accettazione(q, w, imp, a, foto=None):
         _premi(d, "Annulla")
     _nel_dialogo(q, in_vista)
     accettazione(w, a.cartella(cid))
+    # «Salva» nelle schede e nei conti nuovi: senza, all'uscita si chiede
+    def risposta(tasto):
+        def fai(d):
+            stato["chiesto"] = stato.get("chiesto", 0) + 1
+            if foto and tasto == "Salva":
+                d.grab().save(foto.replace(".png", "-salvare.png"))
+            _premi(d, tasto)
+        return fai
+    m_ = leggi_mezzi(a.cartella(cid).campi)[0]
+    conta = lambda: len([x for x in a.tutte_note if x.scheda])  # noqa: E731
+    quante = conta()
+    scheda_da_mezzo(w, a.cartella(cid), m_, m_auto)
+    ed = w._pagina_attuale()
+    ok(ed.b_salva.isVisible() and "premi «Salva»" in ed.info.text(), "scheda nuova: c'è il tasto «Salva»")
+    _nel_dialogo(q, risposta("Non salvare"))
+    w.esci()
+    q.processEvents()
+    ok(stato.get("chiesto") == 1 and conta() == quante, f"«Non salvare»: nella cartella non resta niente ({conta()}, {quante})")
+    ok(not a.cestino or all(x.id != ed.n.id for x in a.cestino if hasattr(x, "scheda")), "nemmeno nel cestino")
+    scheda_da_mezzo(w, a.cartella(cid), m_, m_auto)
+    _nel_dialogo(q, risposta("Salva"))
+    w.esci()
+    ok(stato["chiesto"] == 2 and conta() == quante + 1, "uscendo, «Salva» la tiene")
+    n8 = scheda_da_mezzo(w, a.cartella(cid), m_, m_auto)
+    ed = w._pagina_attuale()
+    ed.b_salva.click()
+    ok(not ed.b_salva.isVisible(), "premuto «Salva» il tasto sparisce")
+    ed.pannello._campo(ed.scheda.campi[2], "99000")
+    ed.modificato()
+    w.esci()
+    ok(stato["chiesto"] == 2 and conta() == quante + 2 and "99000" in a.nota(n8.id).testo,
+       "dopo «Salva» si esce senza domande e le modifiche restano")
+    w.apri_nota(a.nota(n8.id))
+    ok(not w._pagina_attuale().b_salva.isVisible(), "una scheda già salvata si riapre senza tasto")
+    w.esci()
+    m_scheda = len(w.pila)
+    from tknote.dati import Nota
+    from tknote.editor import EditorNota
+    w._apri(EditorNota(w, Nota(scheda=True, cartella=cid, testo=S.da_modello(m_auto).testo)))
+    w.esci()
+    ok(stato["chiesto"] == 2 and conta() == quante + 2 and len(w.pila) == m_scheda,
+       "aperta e richiusa senza scrivere: non resta e non chiede")
     ok(0 <= stato["y"] and stato["y"] + 40 < stato["alto"], f"storico in vista nell'accettazione ({stato['y']} su {stato['alto']})")
 
 

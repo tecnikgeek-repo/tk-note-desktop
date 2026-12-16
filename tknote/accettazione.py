@@ -319,7 +319,8 @@ def scheda_da_accettazione(ctx, acc, dove=None):
     ar = ctx.archivio
     a = Scheda.da_testo(acc.testo)
     n = scheda_lavori_numero(ar, acc.cartella, a.numero)
-    if n is None:
+    nuova = n is None
+    if nuova:
         m = modello_scelto(ctx.impostazioni) or modelli(ctx.impostazioni)[0]
         s = Scheda.da_modello(m)
         s.numero = a.numero
@@ -349,7 +350,7 @@ def scheda_da_accettazione(ctx, acc, dove=None):
         n = Nota(cartella=dove or acc.cartella, colore=acc.colore, scheda=True)
         n.testo = s.testo
         ar.salva_nota(n)
-    ctx.apri_nota(n)
+    ctx.apri_nota(n, nuova=nuova)
     return n
 
 
@@ -371,7 +372,7 @@ def scheda_da_mezzo(ctx, c, mezzo, m, dove=None):
     n = Nota(cartella=dove or c.id, colore=int(ctx.impostazioni.value("colore_nuove", 2)), scheda=True)
     n.testo = s.testo
     ctx.archivio.salva_nota(n)
-    ctx.apri_nota(n)
+    ctx.apri_nota(n, nuova=True)
     return n
 
 
