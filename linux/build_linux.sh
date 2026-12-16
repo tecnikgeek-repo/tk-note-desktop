@@ -40,11 +40,7 @@ if [ "${SKIP_CORE_TEST:-0}" != "1" ]; then
     tail -n 2 "dist/test-coppia-linux-$ARCH.txt"
 fi
 
-echo "== libxcb-cursor (serve a Qt sotto X11; su Wayland no): presa dal pacchetto Ubuntu, non installata"
-rm -rf build/xcb-cursor && mkdir -p build/xcb-cursor
-(cd build/xcb-cursor && apt-get download libxcb-cursor0 >/dev/null && dpkg-deb -x libxcb-cursor0_*.deb x \
-    && cp x/usr/lib/*/libxcb-cursor.so.0.* libxcb-cursor.so.0 && cp x/usr/share/doc/libxcb-cursor0/copyright .) \
-    || echo "   libxcb-cursor non disponibile: il pacchetto funzionerà solo su Wayland o con la libreria di sistema"
+bash linux/librerie_x11.sh
 
 echo "== licenze"
 rm -rf build/licenze
@@ -115,6 +111,8 @@ cat "$VAULT_TXT" 2>/dev/null || true; echo
 if [ "${CI:-}" = "true" ] && ! grep -q "^OK" "$VAULT_TXT" 2>/dev/null; then
     echo "PROVA DEL PORTACHIAVI FALLITA (sul runner il portachiavi di prova c'è: deve funzionare)"; exit 1
 fi
+
+bash linux/prova_x11.sh "$OUT" --selftest FOTO
 
 if [ "${SKIP_UPDATE_TEST:-0}" != "1" ]; then
     echo "== test aggiornamento automatico"

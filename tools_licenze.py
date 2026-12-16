@@ -1,6 +1,6 @@
 """Prepara la cartella «licenze» del pacchetto: AGPL di tk-note, testi delle licenze dei componenti
 inclusi DAVVERO (Python, Qt/PySide6, certifi; su Mac e Linux anche il lanciatore di PyInstaller; su Linux
-anche secretstorage, jeepney e libxcb-cursor) e COMPONENTI.txt con versioni e dove si scarica il sorgente.
+anche secretstorage, jeepney e librerie X11) e COMPONENTI.txt con versioni e dove si scarica il sorgente.
 Da eseguire col Python della build (venv), che conosce le versioni installate.
 Uso: python tools_licenze.py <cartella di destinazione> windows|mac|linux"""
 import glob
@@ -66,10 +66,10 @@ def main(dest, piattaforma):
         deb = f"/usr/share/doc/python{sys.version_info[0]}.{sys.version_info[1]}/copyright"
         if not py and os.path.isfile(deb):
             shutil.copy(deb, os.path.join(dest, "Python-PSF.txt"))
-        # libxcb-cursor (MIT/X11), presa dal pacchetto Ubuntu da linux/build_linux.sh
-        xcb = os.path.join(ROOT, "build", "xcb-cursor", "copyright")
-        if os.path.isfile(xcb):
-            shutil.copy(xcb, os.path.join(dest, "libxcb-cursor-LICENSE.txt"))
+        # librerie di Qt per X11 (MIT/X11), da linux/librerie_x11.sh
+        x11 = os.path.join(ROOT, "build", "x11", "licenze")
+        if os.path.isdir(x11):
+            shutil.copytree(x11, dest, dirs_exist_ok=True)
     pyside = versione("PySide6_Essentials")
     if pyside == "?":
         pyside = versione("PySide6")
@@ -118,9 +118,9 @@ def main(dest, piattaforma):
             "  Licenza: MIT (jeepney-LICENSE.txt)",
             "  Sorgente: https://gitlab.com/takluyver/jeepney e https://pypi.org/project/jeepney/",
             "",
-            "libxcb-cursor 0.1 (solo Linux, serve a Qt sotto X11)",
-            "  Licenza: MIT/X11 (libxcb-cursor-LICENSE.txt)",
-            "  Sorgente: https://gitlab.freedesktop.org/xorg/lib/libxcb-cursor",
+            "Librerie di Qt per X11: libxcb-cursor, -icccm, -image, -keysyms, -render-util, -shape, -util, -xkb, libxkbcommon",
+            "  Licenza: MIT/X11 (libx*-copyright.txt)",
+            "  Sorgente: https://xcb.freedesktop.org/ e https://xkbcommon.org/",
             "",
             "Su Linux le librerie Qt sono dentro il file AppImage: si estrae con",
             "«tk-note-….AppImage --appimage-extract» (cartella usr/lib/tk-note/_internal).",

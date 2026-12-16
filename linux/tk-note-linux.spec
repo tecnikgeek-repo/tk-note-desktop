@@ -1,6 +1,7 @@
 # -*- mode: python -*-
 # PyInstaller: crea la cartella «dist/tk-note» per Linux, poi build_linux.sh la mette nell'AppImage.
 # Uso: pyinstaller --noconfirm --clean linux/tk-note-linux.spec
+import glob
 import os
 import re
 
@@ -13,11 +14,8 @@ LICENZE = os.path.join(ROOT, "build", "licenze")
 if not os.path.isdir(LICENZE):
     LICENZE = os.path.join(ROOT, "licenze")
 
-# libxcb-cursor (MIT/X11), messa nel pacchetto da build_linux.sh per chi usa X11
-extra_bin = []
-xcb_lib = os.path.join(ROOT, "build", "xcb-cursor", "libxcb-cursor.so.0")
-if os.path.isfile(xcb_lib):
-    extra_bin.append((xcb_lib, "."))
+# librerie di Qt per X11 (MIT/X11), messe nel pacchetto da librerie_x11.sh
+extra_bin = [(f, ".") for f in sorted(glob.glob(os.path.join(ROOT, "build", "x11", "lib", "*")))]
 
 a = Analysis(
     [os.path.join(ROOT, "run.py")],
