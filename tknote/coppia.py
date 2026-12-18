@@ -6,11 +6,29 @@ altrimenti si consiglia di scaricarla."""
 import json
 import os
 import re
+import sys
 
 from tknote import APP_NAME, VERSION
 from tknote import tk_coppia, tk_coppia_nuvola as nuvola
 
 TK_CLIENTI = "tk-clienti"
+
+
+def _comando_store():
+    """Versione del Microsoft Store: l'altro programma la apre col suo alias (AppxManifest.xml, «tk-note.exe»),
+    che c'è finché il pacchetto è installato e che si avvia come un programma qualsiasi, anche da tk-clienti
+    scaricato dal sito. Il file dentro WindowsApps non si può avviare da fuori del pacchetto."""
+    from tknote import store
+    base = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Microsoft", "WindowsApps")
+    famiglia = store.famiglia()
+    alias = os.path.join(base, famiglia, "tk-note.exe") if famiglia else ""
+    return [alias if alias and os.path.exists(alias) else os.path.join(base, "tk-note.exe")]
+
+
+if sys.platform == "win32":
+    from tknote.store import da_store
+    if da_store():
+        tk_coppia.comando_avvio = lambda run_py=None: _comando_store()
 PAGINA_SOFTWARE = "https://pietrodefilippis.it/software/"
 
 

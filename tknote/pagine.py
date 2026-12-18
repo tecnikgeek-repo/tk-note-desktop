@@ -19,6 +19,7 @@ from tknote.grafica import card, colonne, descrizione, info_riga, titolo_card
 from tknote import tk_coppia_nuvola as nuvola
 from tknote.grafica import ROSSO
 from tknote.link import url_mappa
+from tknote.lingua import T
 
 
 def _vista_griglia(ctx):
@@ -709,6 +710,15 @@ class PaginaImpostazioni(Pagina):
         colore.setCurrentIndex(int(imp.value("colore_nuove", 2)))
         colore.currentIndexChanged.connect(lambda: imp.setValue("colore_nuove", colore.currentData()))
         self._voce(v, "colore", "Colore delle note nuove", None, destra=colore)
+        # Lingua (cambia alla prossima apertura)
+        from tknote import lingua
+        v = self._card(sx, "Lingua", "sito")
+        scelta_lingua = QComboBox()
+        for codice, nome in (("auto", T("Automatica")),) + lingua.LINGUE:
+            scelta_lingua.addItem(nome, codice)
+        scelta_lingua.setCurrentIndex(max(0, scelta_lingua.findData(lingua.scelta())))
+        scelta_lingua.currentIndexChanged.connect(lambda: self._lingua(scelta_lingua.currentData()))
+        self._voce(v, "sito", "Lingua di tk-note", "Automatica = la stessa di Windows", destra=scelta_lingua)
         # Schede lavori
         from tknote.scheda import MODELLI_PRONTI, Modello
         from tknote.scheda_ui import modello_scelto
@@ -745,6 +755,15 @@ class PaginaImpostazioni(Pagina):
                                                          "fatta qui o sul telefono.", self._ripristina)
 
     # ── azioni ──
+    def _lingua(self, codice):
+        from tknote import lingua
+        if codice == lingua.scelta():
+            return
+        lingua.scegli(codice)
+        # il messaggio nella lingua appena scelta, così lo capisce chi l'ha scelta
+        avviso(self.ctx.finestra, lingua.in_lingua("La lingua cambia alla prossima apertura di tk-note.",
+                                                   lingua.effettiva(codice)), tipo="ok")
+
     def _settore(self):
         from tknote.scheda_ui import scegli_settore
         scegli_settore(self.ctx)

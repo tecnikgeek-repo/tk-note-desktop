@@ -21,6 +21,11 @@ def mac_bundle_path():
     return exe[:i + 4] if i >= 0 else None
 
 
+def _da_store():
+    from tknote.store import da_store
+    return da_store()
+
+
 def is_installed():
     """True se gira dal pacchetto (Windows: cartella «app» con il Python incluso; Mac: bundle .app;
     Linux: file AppImage)."""
@@ -44,11 +49,48 @@ def _writable_dir(path):
         return False
 
 
+def _dati_store():
+    """Versione del Microsoft Store: la cartella dei dati.
+    1. %LOCALAPPDATA%\\tk-note, se ci sono già i dati della versione Store;
+    2. altrimenti la cartella «Dati» della versione scaricata dal sito, se c'è (chi passa allo Store ritrova note,
+       documenti, impostazioni e collegamento a Google Drive: è lo stesso computer, non un dispositivo nuovo);
+    3. altrimenti %LOCALAPPDATA%\\tk-note, nuova.
+    Il pacchetto non virtualizza le scritture (AppxManifest.xml, unvirtualizedResources): sono cartelle vere,
+    le stesse che vedono la versione del sito ed Esplora file, e la disinstallazione non le cancella."""
+    propria = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"),
+                           APP_TITLE)
+    db = "tk_note.db"  # dati.NOME_DATABASE
+    if os.path.isfile(os.path.join(propria, db)):
+        return propria
+    sito = []
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Uninstall\tk-note") as k:
+            sito.append(os.path.join(winreg.QueryValueEx(k, "InstallLocation")[0], "Dati"))
+    except OSError:
+        pass
+    sito.append(os.path.join(os.path.dirname(propria), "Programs", APP_TITLE, "Dati"))
+    sito.append(os.path.join(os.path.expanduser("~"), "Documents", APP_TITLE))  # riserva della versione del sito
+    for c in sito:
+        if os.path.isfile(os.path.join(c, db)) and _writable_dir(c):
+            return c
+    return propria
+
+
+_DATI = []
+
+
 def data_dir():
-    """Note, documenti e impostazioni. Windows: «Dati» accanto ad «app». Mac: Application Support.
-    Linux: ~/.local/share/tk-note. Gli aggiornamenti non la toccano. TKNOTE_DATA la sostituisce (test)."""
+    """Note, documenti e impostazioni. Windows: «Dati» accanto ad «app» (Microsoft Store: vedi _dati_store).
+    Mac: Application Support. Linux: ~/.local/share/tk-note. Gli aggiornamenti non la toccano.
+    TKNOTE_DATA la sostituisce (test)."""
     if os.environ.get("TKNOTE_DATA"):
         path = os.environ["TKNOTE_DATA"]
+    elif IS_WIN and _da_store():
+        if not _DATI:
+            _DATI.append(_dati_store())
+        path = _DATI[0]
     elif IS_MAC:
         path = os.path.join(os.path.expanduser("~"), "Library", "Application Support", APP_TITLE)
     elif IS_LINUX:

@@ -24,6 +24,8 @@ from tknote.icona_app import render_icon
 from tknote.pagine import (PaginaArchivio, PaginaCalendario, PaginaCartella, PaginaCartelle, PaginaCerca,
                            PaginaCestino, PaginaImpostazioni, PaginaNote)
 from tknote.sincro import AccessoGoogle, Drive, ErroreRete, Frase, Sincronizzatore
+from tknote.lingua import LINGUA, QT, T
+from tknote.store import da_store
 from tknote.util import (IS_LINUX, IS_WIN, Settings, cartella_licenze, create_desktop_shortcut, data_dir,
                          is_installed, log_dir)
 
@@ -857,8 +859,9 @@ class MainWindow(QMainWindow):
             dati=[("I tuoi dati", data_dir(), "Note e documenti restano su questo computer e, se colleghi Google "
                                               "Drive, nella cartella che scegli del tuo Drive.")],
             url_sorgente=URL_SORGENTE, cartella_licenze=cartella_licenze(),
-            su_aggiornamenti=lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if IS_WIN else None,
+            # Microsoft Store: aggiornamenti e icone del programma li gestisce Windows
+            su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
+            su_icona_desktop=self._icona_desktop if IS_WIN and not da_store() else None,
             altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self).exec()
 
     def _icona_desktop(self):
@@ -876,6 +879,8 @@ class MainWindow(QMainWindow):
             self.update_btn.setText(f"Aggiorna a {versione}")
 
     def check_updates(self, manuale):
+        if da_store():  # gli aggiornamenti arrivano dallo Store
+            return
         if self.check_thread is not None and self.check_thread.isRunning():
             return
         if not manuale and time.time() - float(self.impostazioni.value("last_check", 0)) < updater.CHECK_INTERVAL:
@@ -1035,15 +1040,21 @@ def _prepara_app():
     app.setStyleSheet(stile_completo() + stile_caselle_globale())
     import PySide6
     from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
-    QLocale.setDefault(QLocale(QLocale.Language.Italian, QLocale.Country.Italy))
+    # finestre standard di Qt (pulsanti, calendario, stampa) nella lingua del programma: l'inglese è già il loro
+    QLocale.setDefault(QLocale(QT[LINGUA]))
     tr = QTranslator(app)
+    qt = "qtbase_" + {"zh": "zh_CN"}.get(LINGUA, LINGUA)
     for cartella in (os.path.join(os.path.dirname(PySide6.__file__), "translations"),
-                     QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
-        if tr.load("qtbase_it", cartella):
+                     QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath),
+                     os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")):
+        if LINGUA != "en" and tr.load(qt, cartella):  # assets: programma compilato per lo Store
             app.installTranslator(tr)
             break
     if IS_WIN:
-        app.setFont(QFont("Segoe UI", 10))
+        f = QFont("Segoe UI", 10)
+        if LINGUA == "zh":  # cinese semplificato: senza, Windows può scegliere un carattere giapponese
+            f.setFamilies(["Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei"])
+        app.setFont(f)
     app.setWindowIcon(QIcon(render_icon(256)))
     return app
 
@@ -1054,6 +1065,10 @@ def main():
         sys.exit(cli_update_test(argv))
     if "--vault-test" in argv:
         sys.exit(cli_vault_test(argv[argv.index("--vault-test") + 1]))
+    if "--prova-store" in argv:
+        from tknote.prova_store import run as prova_store
+        i = argv.index("--prova-store")
+        sys.exit(prova_store(argv[i + 1], argv[i + 2]))
     selftest = argv[argv.index("--selftest") + 1] if "--selftest" in argv else ""
     if selftest:
         import tempfile
