@@ -354,6 +354,12 @@ class CardNota(Cliccabile):
             piede.addWidget(pill)
         v.addLayout(piede)
         if griglia:
+            largo = 258 - 18 - 14  # nome della cartella lungo: puntini invece di una lettera tagliata
+            if p is not None:
+                pill.ensurePolished()
+                largo -= pill.sizeHint().width() + piede.spacing()
+            li.ensurePolished()
+            li.setText(li.fontMetrics().elidedText(info, Qt.TextElideMode.ElideRight, largo))
             self.setFixedSize(258, 190)
         self.clic.connect(lambda: ctx.apri_nota(n))
         self.menu.connect(lambda pos: azioni_nota(ctx, self, n, pos))

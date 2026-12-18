@@ -4427,7 +4427,7 @@ TESTI = {
     ),
     'Matricola': (
         'Unit number',
-        'N° matricule',
+        'N° de fabrication',
         'N.º de equipo',
         'Заводской номер',
         '设备编号',
