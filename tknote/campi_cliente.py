@@ -9,6 +9,7 @@ import time
 
 from tknote.scheda import Campo
 from tknote.tk_coppia_nuvola import CAMPI_INTESTAZIONE
+from tknote.lingua import T
 
 
 def leggi_campi(testo):
@@ -147,11 +148,11 @@ def righe_intestazione(i):
     """(nome, righe) da stampare: indirizzo, P. IVA, contatti. Tutto vuoto = niente intestazione."""
     v = lambda k: str(i.get(k) or "").strip()  # noqa: E731
     luogo = " ".join(x for x in (v("cap"), v("citta"), f"({v('provincia')})" if v("provincia") else "") if x)
-    fiscali = " · ".join(x for x in (f"P. IVA {v('piva')}" if v("piva") else "",
+    fiscali = " · ".join(x for x in (T("P. IVA {0}", v('piva')) if v("piva") else "",
                                      f"C.F. {v('codiceFiscale')}" if v("codiceFiscale") and v("codiceFiscale") != v("piva")
                                      else "") if x)
-    contatti = " · ".join(x for x in (f"Tel. {v('telefono')}" if v("telefono") else "", v("email"), v("sito")) if x)
-    righe = [", ".join(x for x in (v("indirizzo"), luogo) if x), fiscali, contatti, f"PEC {v('pec')}" if v("pec") else ""]
+    contatti = " · ".join(x for x in (T("Tel. {0}", v('telefono')) if v("telefono") else "", v("email"), v("sito")) if x)
+    righe = [", ".join(x for x in (v("indirizzo"), luogo) if x), fiscali, contatti, T("PEC {0}", v('pec')) if v("pec") else ""]
     return v("ragioneSociale"), [r for r in righe if r]
 
 

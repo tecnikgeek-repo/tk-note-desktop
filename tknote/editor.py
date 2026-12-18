@@ -61,13 +61,13 @@ class RigaVoce(QWidget):
         h.addWidget(self.casella)
         self.campo = QLineEdit(riga.testo)
         self.campo.setObjectName("voce")
-        self.campo.setPlaceholderText("Voce")
+        self.campo.setPlaceholderText(T("Voce"))
         self.campo.textEdited.connect(lambda _: editor.modificato())
         self.campo.installEventFilter(self)
         h.addWidget(self.campo, 1)
-        for icona, tip, f in (("su", "Sposta su (Alt+↑)", lambda: editor.sposta_voce(self, -1)),
-                              ("giu", "Sposta giù (Alt+↓)", lambda: editor.sposta_voce(self, 1)),
-                              ("chiudi", "Togli", lambda: editor.togli_voce(self))):
+        for icona, tip, f in (("su", T("Sposta su (Alt+↑)"), lambda: editor.sposta_voce(self, -1)),
+                              ("giu", T("Sposta giù (Alt+↓)"), lambda: editor.sposta_voce(self, 1)),
+                              ("chiudi", T("Togli"), lambda: editor.togli_voce(self))):
             h.addWidget(mini(icona, tip, f, "#64748b", "trasp"))
         self._stile()
 
@@ -122,23 +122,23 @@ class EditorNota(Pagina):
         self._salvata = self._istantanea() if n.id else None
         if n.uid:
             ctx.archivio.nota_aperta = n.uid
-        self.b_colore = mini("colore", "Colore", self._menu_colore)
-        self.b_prom = mini("sveglia", "Promemoria", self._promemoria)
-        self.b_lock = mini("lucchetto", "Proteggi con il PIN", self._protezione)
-        self.b_salva = pulsante("Salva", self.conferma_salva, "spunta", "accento", "#ffffff",
-                                "Tienila nella cartella")
+        self.b_colore = mini("colore", T("Colore"), self._menu_colore)
+        self.b_prom = mini("sveglia", T("Promemoria"), self._promemoria)
+        self.b_lock = mini("lucchetto", T("Proteggi con il PIN"), self._protezione)
+        self.b_salva = pulsante(T("Salva"), self.conferma_salva, "spunta", "accento", "#ffffff",
+                                T("Tienila nella cartella"))
         self.b_salva.setVisible(self.da_confermare)
         self.azioni.addWidget(self.b_salva)
         for b in (self.b_colore, self.b_prom, self.b_lock):
             self.azioni.addWidget(b)
-        self.azioni.addWidget(mini("altro", "Altro", self._altro))
+        self.azioni.addWidget(mini("altro", T("Altro"), self._altro))
         self.foglio = Foglio()
         fv = QVBoxLayout(self.foglio)
         fv.setContentsMargins(30, 18, 26, 14)
         fv.setSpacing(6)
         self.titolo = QLineEdit(n.titolo)
         self.titolo.setObjectName("titolonota")
-        self.titolo.setPlaceholderText("Cliente o descrizione" if n.conto else ("Titolo (facoltativo)" if n.scheda else "Titolo"))
+        self.titolo.setPlaceholderText(T("Cliente o descrizione") if n.conto else (T("Titolo (facoltativo)") if n.scheda else T("Titolo")))
         self.titolo.textEdited.connect(lambda _: self.modificato())
         self.titolo.returnPressed.connect(self._dopo_titolo)
         fv.addWidget(self.titolo)
@@ -192,7 +192,7 @@ class EditorNota(Pagina):
         elif not self.n.lista:
             self.testo = QPlainTextEdit()
             self.testo.setObjectName("testonota")
-            self.testo.setPlaceholderText("Scrivi qui…")
+            self.testo.setPlaceholderText(T("Scrivi qui…"))
             self.testo.setPlainText(self.n.testo)
             self.testo.textChanged.connect(self.modificato)
             self.zona.addWidget(self.testo, 1)
@@ -207,7 +207,7 @@ class EditorNota(Pagina):
             self.l_voci.setSpacing(2)
             for r in (self.n.righe or [RigaLista("")]):
                 self._metti_voce(RigaVoce(self, r))
-            agg = pulsante("Aggiungi una voce", lambda: self.nuova_voce(), "piu", "link", ACCENTO_SCURO)
+            agg = pulsante(T("Aggiungi una voce"), lambda: self.nuova_voce(), "piu", "link", ACCENTO_SCURO)
             self.l_voci.addWidget(agg, 0, Qt.AlignmentFlag.AlignLeft)
             self.l_voci.addStretch(1)
             scroll.setWidget(w)
@@ -317,15 +317,15 @@ class EditorNota(Pagina):
         if self.n.id == 0:
             self._leggi()
             if self._niente_da_salvare():
-                self.ctx.avvisa("Scrivi prima il cliente o l'importo")
+                self.ctx.avvisa(T("Scrivi prima il cliente o l'importo"))
                 return
         self.da_confermare = False
         self.b_salva.hide()
         self.salva()
         self._aspetto()
         dove = self.ctx.archivio.nome_percorso(self.n.cartella) if self.n.cartella else ""
-        self.ctx.avvisa(f"Salvata in «{dove}»" if dove and self.n.scheda else f"Salvato in «{dove}»" if dove
-                        else "Salvata" if self.n.scheda else "Salvato")
+        self.ctx.avvisa(T("Salvata in «{0}»", dove) if dove and self.n.scheda else T("Salvato in «{0}»", dove) if dove
+                        else T("Salvata") if self.n.scheda else T("Salvato"))
 
     def chiedi_se_tenere(self):
         """Uscendo da una scheda o un conto nuovo senza aver premuto «Salva»."""
@@ -338,11 +338,11 @@ class EditorNota(Pagina):
             return
         nome = f"«{self.scheda.titolo_mostrato}»" if self.scheda is not None else T("il conto da incassare")
         # chiusa con Esc = si tiene: un lavoro scritto non si butta per sbaglio
-        if scelta(self.ctx.finestra, f"Salvare {nome}?",
+        if scelta(self.ctx.finestra, T("Salvare {0}?", nome),
                   T("Se era solo una prova, premi «Non salvare» e non resta niente. Se salvi, resta nella cartella.")
                   if self.n.cartella else
                   T("Se era solo una prova, premi «Non salvare» e non resta niente. Se salvi, resta fra le note."),
-                  [("Non salvare", "ghost"), ("Salva", "accento")]) == 0:
+                  [(T("Non salvare"), "ghost"), (T("Salva"), "accento")]) == 0:
             self._butta()
 
     def _butta(self):
@@ -372,27 +372,27 @@ class EditorNota(Pagina):
         n, a = self.n, self.ctx.archivio
         _, fondo, striscia = colore_nota(n.colore)
         self.foglio.colori(fondo, striscia)
-        tipo = (self.scheda.nome_mostrato if self.scheda else "Scheda lavori") if n.scheda else \
-            ("Conto da incassare" if n.conto else ("Lista" if n.lista else "Nota"))
-        self.l_titolo.setText(tipo + ("  ·  fatta" if n.fatta else ""))
-        dove = a.nome_percorso(n.cartella) if n.cartella else "Note"
-        self.l_sotto.setText(dove + ("  ·  nell'archivio" if n.archiviata else ""))
+        tipo = (self.scheda.nome_mostrato if self.scheda else T("Scheda lavori")) if n.scheda else \
+            (T("Conto da incassare") if n.conto else (T("Lista") if n.lista else T("Nota")))
+        self.l_titolo.setText(tipo + (T("  ·  fatta") if n.fatta else ""))
+        dove = a.nome_percorso(n.cartella) if n.cartella else T("Note")
+        self.l_sotto.setText(dove + (T("  ·  nell'archivio") if n.archiviata else ""))
         self.b_colore.setIcon(ic("colore", striscia, 18))
         self.b_prom.setIcon(ic("sveglia", ACCENTO_SCURO if n.promemoria else NAVY, 18))
         self.b_lock.setIcon(ic("lucchetto" if n.protetta else "lucchetto-aperto",
                                ACCENTO_SCURO if n.protetta else NAVY, 18))
-        self.b_lock.setToolTip("Togli la protezione" if n.protetta else "Proteggi con il PIN")
-        parti = [f"Modificata {dati.data_ora(n.modificata)}" if n.id else "Nuova: si salva da sola mentre scrivi"]
+        self.b_lock.setToolTip(T("Togli la protezione") if n.protetta else T("Proteggi con il PIN"))
+        parti = [T("Modificata {0}", dati.data_ora(n.modificata)) if n.id else T("Nuova: si salva da sola mentre scrivi")]
         if self.da_confermare:
-            parti = ["Nuova: premi «Salva» per tenerla" if n.scheda else "Nuovo: premi «Salva» per tenerlo"]
+            parti = [T("Nuova: premi «Salva» per tenerla") if n.scheda else T("Nuovo: premi «Salva» per tenerlo")]
         p = prossimo_promemoria(n)
         if p is not None:
-            parti.append(f"Promemoria {dati.data_ora(int(p.timestamp() * 1000))}" +
+            parti.append(T("Promemoria {0}", dati.data_ora(int(p.timestamp() * 1000))) +
                          (f", {dati.RIPETI[n.ripeti].lower()}" if n.ripeti else ""))
         elif n.promemoria:
-            parti.append("Promemoria passato")
+            parti.append(T("Promemoria passato"))
         if n.protetta:
-            parti.append("Protetta dal PIN")
+            parti.append(T("Protetta dal PIN"))
         self.info.setText("   ·   ".join(parti))
 
     def _collegamenti(self):
@@ -420,8 +420,8 @@ class EditorNota(Pagina):
     def _menu_link(self, c, w):
         m = QMenu(self)
         m.addAction(ic(ICONE[c.tipo], NAVY, 18), AZIONI[c.tipo]).triggered.connect(lambda: apri_url(c.url))
-        m.addAction(ic("copia", NAVY, 18), "Copia").triggered.connect(
-            lambda: (copia_testo(c.testo), self.ctx.avvisa("Copiato")))
+        m.addAction(ic("copia", NAVY, 18), T("Copia")).triggered.connect(
+            lambda: (copia_testo(c.testo), self.ctx.avvisa(T("Copiato"))))
         m.exec(w.mapToGlobal(w.rect().bottomLeft()))
 
     # ── azioni ──
@@ -454,23 +454,23 @@ class EditorNota(Pagina):
 
     def _altro(self):
         n = self.n
-        voci = [("spunta", "Segna da fare" if n.fatta else "Segna come fatta", self._fatta),
-                ("sposta", "Sposta in una cartella", self._sposta),
-                ("copia", "Copia il testo", self._copia)]
+        voci = [("spunta", T("Segna da fare") if n.fatta else T("Segna come fatta"), self._fatta),
+                ("sposta", T("Sposta in una cartella"), self._sposta),
+                ("copia", T("Copia il testo"), self._copia)]
         if n.scheda:
-            voci[0:0] = [("posta", "Manda al cliente", lambda: self.pannello.manda()),
-                         ("stampa", "Stampa", lambda: self.pannello.stampa()),
-                         ("pdf", "Salva il PDF nella cartella", lambda: self.pannello.salva_pdf())]
+            voci[0:0] = [("posta", T("Manda al cliente"), lambda: self.pannello.manda()),
+                         ("stampa", T("Stampa"), lambda: self.pannello.stampa()),
+                         ("pdf", T("Salva il PDF nella cartella"), lambda: self.pannello.salva_pdf())]
         elif n.conto:
-            voci.insert(0, ("posta", "Manda il riepilogo al cliente", lambda: self.pannello._manda()))
+            voci.insert(0, ("posta", T("Manda il riepilogo al cliente"), lambda: self.pannello._manda()))
         elif n.lista:
-            voci.append(("nota", "Trasforma in nota di testo", self._trasforma))
-            voci.append(("spunta", "Togli le voci fatte", self._togli_fatte))
+            voci.append(("nota", T("Trasforma in nota di testo"), self._trasforma))
+            voci.append(("spunta", T("Togli le voci fatte"), self._togli_fatte))
         else:
-            voci.append(("lista", "Trasforma in lista", self._trasforma))
-        voci.append(("archivio", "Togli dall'archivio" if n.archiviata else "Archivia", self._archivia))
+            voci.append(("lista", T("Trasforma in lista"), self._trasforma))
+        voci.append(("archivio", T("Togli dall'archivio") if n.archiviata else T("Archivia"), self._archivia))
         voci.append(None)
-        voci.append(("cestino", "Elimina", self._elimina))
+        voci.append(("cestino", T("Elimina"), self._elimina))
         from tknote.comuni import _menu
         _menu(self, voci, None)
 
@@ -489,7 +489,7 @@ class EditorNota(Pagina):
     def _copia(self):
         self._leggi()
         copia_testo("\n\n".join(t for t in (self.n.titolo, self.n.testo_mostrato) if t.strip()))
-        self.ctx.avvisa("Testo copiato")
+        self.ctx.avvisa(T("Testo copiato"))
 
     def _trasforma(self):
         self._leggi()
@@ -517,7 +517,7 @@ class EditorNota(Pagina):
         self.n.archiviata = not self.n.archiviata
         self.salva()
         self._aspetto()
-        self.ctx.avvisa("Nota archiviata" if self.n.archiviata else "Nota tolta dall'archivio")
+        self.ctx.avvisa(T("Nota archiviata") if self.n.archiviata else T("Nota tolta dall'archivio"))
 
     def _elimina(self):
         self._timer.stop()
@@ -527,7 +527,7 @@ class EditorNota(Pagina):
             return
         self.salva()
         self._scarta = True
-        cestina_con_annulla(self.ctx, self.n, "Nota spostata nel cestino")
+        cestina_con_annulla(self.ctx, self.n, T("Nota spostata nel cestino"))
         self.ctx.indietro()
 
 
@@ -580,23 +580,23 @@ class Lettore(Pagina):
         self.zoom = 1.0
         self._hash = None
         self._pdf = None
-        self.b_meno = mini("lente-", "Rimpicciolisci (Ctrl+-)", lambda: self._zoom(-1))
+        self.b_meno = mini("lente-", T("Rimpicciolisci (Ctrl+-)"), lambda: self._zoom(-1))
         self.l_zoom = etichetta("100%", "piccolo")
         self.l_zoom.setFixedWidth(44)
         self.l_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.b_piu = mini("lente+", "Ingrandisci (Ctrl++)", lambda: self._zoom(1))
+        self.b_piu = mini("lente+", T("Ingrandisci (Ctrl++)"), lambda: self._zoom(1))
         for w in (self.b_meno, self.l_zoom, self.b_piu):
             self.azioni.addWidget(w)
         from tknote.modifica_foglio import modifica_foglio
         from tknote.stampa import stampa_documento
-        self.b_cerca = mini("cerca", "Cerca nel documento (Ctrl+F)", self.cerca_dentro)
-        self.b_stampa = mini("stampa", "Stampa (Ctrl+P)", lambda: stampa_documento(ctx, self.d, self._letto))
-        self.b_modifica = pulsante("Modifica il foglio", lambda: modifica_foglio(ctx, self.d), "modifica", "accento",
+        self.b_cerca = mini("cerca", T("Cerca nel documento (Ctrl+F)"), self.cerca_dentro)
+        self.b_stampa = mini("stampa", T("Stampa (Ctrl+P)"), lambda: stampa_documento(ctx, self.d, self._letto))
+        self.b_modifica = pulsante(T("Modifica il foglio"), lambda: modifica_foglio(ctx, self.d), "modifica", "accento",
                                    "#ffffff")
         for w in (self.b_cerca, self.b_stampa, self.b_modifica):
             self.azioni.addWidget(w)
-        self.azioni.addWidget(pulsante("Apri con un altro programma", lambda: apri_con_altro(ctx, self.d), "esterno"))
-        self.azioni.addWidget(mini("altro", "Altro", lambda: azioni_documento(ctx, self, self.d, None)))
+        self.azioni.addWidget(pulsante(T("Apri con un altro programma"), lambda: apri_con_altro(ctx, self.d), "esterno"))
+        self.azioni.addWidget(mini("altro", T("Altro"), lambda: azioni_documento(ctx, self, self.d, None)))
         from PySide6.QtGui import QKeySequence, QShortcut
         QShortcut(QKeySequence("Ctrl+P"), self, activated=lambda: self.b_stampa.isVisible() and self.b_stampa.click())
         self._barra_cerca()
@@ -665,10 +665,10 @@ class Lettore(Pagina):
         v = QVBoxLayout(box)
         icona, _ = ASPETTO_DOC[d.tipo]
         v.addStretch(1)
-        v.addWidget(StatoVuoto(icona, "Anteprima non disponibile",
-                               "Questo tipo di file si apre con un altro programma del computer. Quello che ci salvi "
-                               "sopra torna in tk-note."))
-        b = pulsante("Apri con un altro programma", lambda: apri_con_altro(self.ctx, self.d), "esterno", "accento",
+        v.addWidget(StatoVuoto(icona, T("Anteprima non disponibile"),
+                               T("Questo tipo di file si apre con un altro programma del computer. Quello che ci salvi "
+                               "sopra torna in tk-note.")))
+        b = pulsante(T("Apri con un altro programma"), lambda: apri_con_altro(self.ctx, self.d), "esterno", "accento",
                      "#ffffff")
         v.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         v.addStretch(2)
@@ -697,8 +697,7 @@ class Lettore(Pagina):
             self._pagine.append(l)
             self._l_pagine.addWidget(l, 0, Qt.AlignmentFlag.AlignHCenter)
         if doc.page_count > 500:
-            self._l_pagine.addWidget(etichetta(f"Mostro le prime 500 pagine di {doc.page_count}: per le altre usa "
-                                               f"«Apri con un altro programma».", "piccolo"))
+            self._l_pagine.addWidget(etichetta(T("Mostro le prime 500 pagine di {0}: per le altre usa «Apri con un altro programma».", doc.page_count), "piccolo"))
         self._l_pagine.addStretch(1)
         scroll.setWidget(w)
         self.area.addWidget(scroll, 1)
@@ -789,7 +788,7 @@ class Lettore(Pagina):
                 t.horizontalHeader().setDefaultSectionSize(130)
                 t.verticalHeader().setDefaultSectionSize(26)
                 self._tabelle.append(t)
-                schede.addTab(t, fg.nome or "Foglio")
+                schede.addTab(t, fg.nome or T("Foglio"))
             schede.tabBar().setVisible(len(fogli) > 1)
             self.area.addWidget(schede, 1)
             self.vista = schede
@@ -797,7 +796,7 @@ class Lettore(Pagina):
             t = QPlainTextEdit()
             t.setObjectName("lettura")
             t.setReadOnly(True)
-            t.setPlainText(r[:3_000_000] if r.strip() else "(documento senza testo)")
+            t.setPlainText(r[:3_000_000] if r.strip() else T("(documento senza testo)"))
             self.area.addWidget(t, 1)
             self.vista = t
             self._tabelle = []
@@ -844,7 +843,7 @@ class Lettore(Pagina):
         ico.setPixmap(ic("cerca", GRIGIO_500, 18).pixmap(18, 18))
         h.addWidget(ico)
         self.e_cerca = QLineEdit()
-        self.e_cerca.setPlaceholderText("Cerca nel documento")
+        self.e_cerca.setPlaceholderText(T("Cerca nel documento"))
         self.e_cerca.textEdited.connect(lambda _: self._timer_cerca.start())
         self.e_cerca.returnPressed.connect(lambda: self._vai(1))
         self.e_cerca.installEventFilter(self)
@@ -853,9 +852,9 @@ class Lettore(Pagina):
         self.l_trovati.setMinimumWidth(110)
         self.l_trovati.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(self.l_trovati)
-        h.addWidget(mini("su", "Precedente (Maiusc+Invio)", lambda: self._vai(-1)))
-        h.addWidget(mini("giu", "Successivo (Invio)", lambda: self._vai(1)))
-        h.addWidget(mini("chiudi", "Chiudi la ricerca (Esc)", self._chiudi_cerca))
+        h.addWidget(mini("su", T("Precedente (Maiusc+Invio)"), lambda: self._vai(-1)))
+        h.addWidget(mini("giu", T("Successivo (Invio)"), lambda: self._vai(1)))
+        h.addWidget(mini("chiudi", T("Chiudi la ricerca (Esc)"), self._chiudi_cerca))
         self.f_cerca.hide()
         self.corpo.addWidget(self.f_cerca)
         self._timer_cerca = QTimer(self, singleShot=True, interval=250, timeout=lambda: self._cerca(self.e_cerca.text()))
@@ -918,7 +917,7 @@ class Lettore(Pagina):
             del self._trovati[5000:]
             if self._trovati:
                 self._attuale = 0
-        self.l_trovati.setText("" if not q else ("Nessun risultato" if not self._trovati else
+        self.l_trovati.setText("" if not q else (T("Nessun risultato") if not self._trovati else
                                                  T("{0} di {1}", 1, len(self._trovati))))
         self._colora(tutto=True)
 

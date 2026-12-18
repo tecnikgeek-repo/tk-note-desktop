@@ -12,6 +12,7 @@ from tknote.comuni import Pagina, _menu
 from tknote.grafica import avviso, chiedi_testo, conferma, mini, pulsante
 from tknote.lettura import Foglio
 from tknote.scrittura import nome_colonna, scritto_da_tk_note, scrivi_csv, scrivi_xlsx
+from tknote.lingua import T
 
 RIGHE_MINIME, COLONNE_MINIME = 60, 12
 
@@ -139,20 +140,20 @@ class ModificaFoglio(Pagina):
         super().__init__(ctx, d.nome, indietro=True, scorre=False)
         self.did = d.id
         self.csv = d.estensione == "csv"
-        self.nomi = [f.nome for f in fogli] or ["Foglio1"]
+        self.nomi = [f.nome for f in fogli] or [T("Foglio1")]
         self.modelli = []
         self._timer = QTimer(self, singleShot=True, interval=1200, timeout=self.salva)
         self._da_salvare = False
-        self.l_sotto.setText("Si salva da solo mentre scrivi  ·  Invio scende di una casella, Tab va a destra")
+        self.l_sotto.setText(T("Si salva da solo mentre scrivi  ·  Invio scende di una casella, Tab va a destra"))
         if not self.csv:
-            self.azioni.addWidget(pulsante("Righe, colonne e fogli", self._menu, "righe"))
+            self.azioni.addWidget(pulsante(T("Righe, colonne e fogli"), self._menu, "righe"))
         else:
-            self.azioni.addWidget(pulsante("Righe e colonne", self._menu, "righe"))
-        self.azioni.addWidget(mini("salva", "Salva adesso (Ctrl+S)", self.lascia))
+            self.azioni.addWidget(pulsante(T("Righe e colonne"), self._menu, "righe"))
+        self.azioni.addWidget(mini("salva", T("Salva adesso (Ctrl+S)"), self.lascia))
         self.schede = QTabWidget()
         self.schede.setDocumentMode(True)
         self.corpo.addWidget(self.schede, 1)
-        for f in (fogli or [Foglio("Foglio1", [])]):
+        for f in (fogli or [Foglio(T("Foglio1"), [])]):
             self._aggiungi_scheda(f.nome, f.righe)
         self._barra()
         from PySide6.QtGui import QKeySequence, QShortcut
@@ -184,7 +185,7 @@ class ModificaFoglio(Pagina):
         t.setEditTriggers(QTableView.EditTrigger.AllEditTriggers)
         t.setTabKeyNavigation(True)
         self.modelli.append(m)
-        self.schede.addTab(t, nome or f"Foglio{len(self.modelli)}")
+        self.schede.addTab(t, nome or T("Foglio{0}", len(self.modelli)))
         if len(self.modelli) > len(self.nomi):
             self.nomi.append(nome)
         QTimer.singleShot(0, lambda: (t.setCurrentIndex(m.index(0, 0)), t.setFocus()))
@@ -219,7 +220,7 @@ class ModificaFoglio(Pagina):
             self.ctx.archivio.sostituisci_documento(d, tmp)
             self._da_salvare = False
         except Exception:
-            avviso(self.ctx.finestra, "Non sono riuscito a salvare il foglio. Riprova.")
+            avviso(self.ctx.finestra, T("Non sono riuscito a salvare il foglio. Riprova."))
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
@@ -245,41 +246,41 @@ class ModificaFoglio(Pagina):
         r, c = max(0, i.row()), max(0, i.column())
         m = t.model()
         voci = [
-            ("piu", f"Inserisci una riga sopra la {r + 1}", lambda: m.inserisci_riga(r)),
-            ("cestino", f"Togli la riga {r + 1}", lambda: m.togli_riga(r)),
+            ("piu", T("Inserisci una riga sopra la {0}", r + 1), lambda: m.inserisci_riga(r)),
+            ("cestino", T("Togli la riga {0}", r + 1), lambda: m.togli_riga(r)),
             None,
-            ("piu", f"Inserisci una colonna prima della {nome_colonna(c)}", lambda: m.inserisci_colonna(c)),
-            ("cestino", f"Togli la colonna {nome_colonna(c)}", lambda: m.togli_colonna(c)),
+            ("piu", T("Inserisci una colonna prima della {0}", nome_colonna(c)), lambda: m.inserisci_colonna(c)),
+            ("cestino", T("Togli la colonna {0}", nome_colonna(c)), lambda: m.togli_colonna(c)),
         ]
         if not self.csv:
             voci += [None,
-                     ("tabella", "Aggiungi un foglio", self._nuovo_foglio),
-                     ("modifica", "Rinomina questo foglio", self._rinomina_foglio)]
+                     ("tabella", T("Aggiungi un foglio"), self._nuovo_foglio),
+                     ("modifica", T("Rinomina questo foglio"), self._rinomina_foglio)]
             if self.schede.count() > 1:
-                voci.append(("cestino", "Elimina questo foglio", self._elimina_foglio))
+                voci.append(("cestino", T("Elimina questo foglio"), self._elimina_foglio))
         _menu(self, voci, None)
 
     def _nuovo_foglio(self):
         nomi = {self.schede.tabText(k).lower() for k in range(self.schede.count())}
         k = self.schede.count() + 1
-        while f"foglio{k}" in nomi:
+        while T("Foglio{0}", k).lower() in nomi:
             k += 1
-        self._aggiungi_scheda(f"Foglio{k}", [])
+        self._aggiungi_scheda(T("Foglio{0}", k), [])
         self.schede.setCurrentIndex(self.schede.count() - 1)
         self._barra()
         self._cambiato()
 
     def _rinomina_foglio(self):
         k = self.schede.currentIndex()
-        t = chiedi_testo(self.ctx.finestra, "Nome del foglio", self.schede.tabText(k))
+        t = chiedi_testo(self.ctx.finestra, T("Nome del foglio"), self.schede.tabText(k))
         if t:
             self.schede.setTabText(k, t[:31])
             self._cambiato()
 
     def _elimina_foglio(self):
         k = self.schede.currentIndex()
-        if not conferma(self.ctx.finestra, f"Eliminare «{self.schede.tabText(k)}»?",
-                        "Il foglio e quello che c'è scritto spariscono dal file.", "Elimina"):
+        if not conferma(self.ctx.finestra, T("Eliminare «{0}»?", self.schede.tabText(k)),
+                        T("Il foglio e quello che c'è scritto spariscono dal file."), T("Elimina")):
             return
         self.schede.removeTab(k)
         self.modelli.pop(k)
@@ -290,12 +291,12 @@ class ModificaFoglio(Pagina):
 def nuovo_foglio(ctx, cartella):
     """Un foglio Excel vuoto nella cartella, aperto da compilare."""
     o = datetime.now()
-    nome = chiedi_testo(ctx.finestra, "Nome del foglio", f"Foglio {o.day:02d}-{o.month:02d}-{o.year}")
+    nome = chiedi_testo(ctx.finestra, T("Nome del foglio"), T("Foglio {0}-{1}-{2}", f"{o.day:02d}", f"{o.month:02d}", o.year))
     if not nome:
         return
     nome = nome if nome.lower().endswith(".xlsx") else nome + ".xlsx"
-    vuoto = [Foglio("Foglio1", [])]
-    d = _aggiungi(ctx, cartella, nome, scrivi_xlsx(vuoto), "Non sono riuscito a creare il foglio.")
+    vuoto = [Foglio(T("Foglio1"), [])]
+    d = _aggiungi(ctx, cartella, nome, scrivi_xlsx(vuoto), T("Non sono riuscito a creare il foglio."))
     if d is not None:
         ctx._apri(ModificaFoglio(ctx, d, vuoto))
 
@@ -308,18 +309,18 @@ def modifica_foglio(ctx, d):
             b = fh.read()
         fogli = lettura.leggi_documento(d.estensione, b)
     except Exception:
-        avviso(ctx.finestra, "Non sono riuscito a leggere il foglio.")
+        avviso(ctx.finestra, T("Non sono riuscito a leggere il foglio."))
         return
     if d.estensione == "csv" or (d.estensione == "xlsx" and scritto_da_tk_note(b)):
         ctx._apri(ModificaFoglio(ctx, d, fogli))
         return
     base = os.path.splitext(d.nome)[0]
-    nome = f"{base} (da modificare).xlsx"
-    if not conferma(ctx.finestra, "Modificare una copia?",
-                    f"Il foglio si modifica in «{nome}», nella stessa cartella: l'originale resta com'è. Nella copia "
-                    "restano testi e numeri, non le formule, i colori e i bordi.", "Crea la copia"):
+    nome = T("{0} (da modificare).xlsx", base)
+    if not conferma(ctx.finestra, T("Modificare una copia?"),
+                    T("Il foglio si modifica in «{0}», nella stessa cartella: l'originale resta com'è. Nella "
+                      "copia restano testi e numeri, non le formule, i colori e i bordi.", nome), T("Crea la copia")):
         return
-    copia = _aggiungi(ctx, d.cartella, nome, scrivi_xlsx(fogli), "Non sono riuscito a creare la copia.")
+    copia = _aggiungi(ctx, d.cartella, nome, scrivi_xlsx(fogli), T("Non sono riuscito a creare la copia."))
     if copia is not None:
         ctx.indietro()
         ctx._apri(ModificaFoglio(ctx, copia, fogli))

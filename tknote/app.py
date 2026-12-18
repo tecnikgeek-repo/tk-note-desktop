@@ -30,11 +30,14 @@ from tknote.util import (IS_LINUX, IS_WIN, Settings, cartella_licenze, create_de
                          is_installed, log_dir)
 
 BENVENUTO_RIGHE = (
-    "<b>Sul computer</b> restano note, liste, cartelle e documenti, nella cartella dei dati di tk-note.",
-    "<b>Con Google Drive</b> (solo se lo colleghi dalle Impostazioni) gli stessi dati vanno nello spazio riservato a "
-    "tk-note del tuo Drive, per averli uguali su computer e telefoni: tk-note non vede gli altri tuoi file.",
-    "<b>In rete:</b> Google solo per la sincronizzazione; pietrodefilippis.it per aggiornamenti e statistiche "
-    "(solo col sì qui sotto).",
+    T("<b>Sul computer</b> restano note, liste, cartelle e documenti, nella cartella dei dati di tk-note."),
+    T("<b>Con Google Drive</b> (solo se lo colleghi dalle Impostazioni) gli stessi dati vanno nello spazio riservato a "
+    "tk-note del tuo Drive, per averli uguali su computer e telefoni: tk-note non vede gli altri tuoi file."),
+    # Microsoft Store: gli aggiornamenti li fa Windows
+    T("<b>In rete:</b> Google solo per la sincronizzazione; pietrodefilippis.it per le statistiche (solo col sì qui "
+      "sotto).") if da_store() else
+    T("<b>In rete:</b> Google solo per la sincronizzazione; pietrodefilippis.it per aggiornamenti e statistiche "
+      "(solo col sì qui sotto)."),
 )
 
 
@@ -109,7 +112,7 @@ class Attesa(TkDialog):
         self.stato.setObjectName("asotto")
         self.corpo.addWidget(self.stato)
         if annullabile:
-            self.pulsanti([("Annulla", "ghost", lambda: (self.annullato.emit(), self.reject()))])
+            self.pulsanti([(T("Annulla"), "ghost", lambda: (self.annullato.emit(), self.reject()))])
 
     def avanzamento(self, fatto, totale, testo=""):
         if totale > 0:
@@ -136,16 +139,16 @@ class FinestraAggiornamento(TkDialog):
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
             cl.setSpacing(4)
-            cl.addWidget(QLabel("NOVITÀ", objectName="atitolo"))
+            cl.addWidget(QLabel(T("NOVITÀ"), objectName="atitolo"))
             for n in note:
                 l = QLabel("•  " + str(n))
                 l.setWordWrap(True)
                 l.setStyleSheet("font-size:13px; font-weight:600;")
                 cl.addWidget(l)
             self.corpo.addWidget(card)
-        self.pulsanti([("Salta questa versione", "ghost", lambda: self._fatto("salta")),
-                       ("Più tardi", "ghost", lambda: self._fatto("dopo")),
-                       ("Aggiorna ora", "accento", lambda: self._fatto("vai"))])
+        self.pulsanti([(T("Salta questa versione"), "ghost", lambda: self._fatto("salta")),
+                       (T("Più tardi"), "ghost", lambda: self._fatto("dopo")),
+                       (T("Aggiorna ora"), "accento", lambda: self._fatto("vai"))])
 
     def _fatto(self, v):
         self.scelta = v
@@ -207,10 +210,10 @@ class Regista(QObject):
             esito = str(e)
         except ErroreRete as e:
             scrivi_log(f"sincronizzazione, rete: {e}")
-            esito = "Senza Internet: riprovo più tardi."
+            esito = T("Senza Internet: riprovo più tardi.")
         except Exception:  # noqa: BLE001
             scrivi_log("sincronizzazione non riuscita:\n" + traceback.format_exc())
-            esito = "Non riuscita: riprovo più tardi."
+            esito = T("Non riuscita: riprovo più tardi.")
         self._finito.emit(esito, info)
 
     def _fine(self, esito, info):
@@ -252,7 +255,7 @@ class Toast(QFrame):
         h.setSpacing(14)
         self.testo = QLabel()
         h.addWidget(self.testo)
-        self.annulla = QPushButton("Annulla")
+        self.annulla = QPushButton(T("Annulla"))
         self.annulla.setCursor(Qt.CursorShape.PointingHandCursor)
         self.annulla.clicked.connect(self._annulla)
         h.addWidget(self.annulla)
@@ -263,7 +266,7 @@ class Toast(QFrame):
 
     def mostra(self, testo, annulla=None):
         """annulla = una funzione (pulsante «Annulla») oppure (testo del pulsante, funzione)."""
-        etichetta = "Annulla"
+        etichetta = T("Annulla")
         if isinstance(annulla, tuple):
             etichetta, annulla = annulla
         self.annulla.setText(etichetta)
@@ -283,9 +286,9 @@ class Toast(QFrame):
         self.hide()
 
 
-SEZIONI = [("note", "Note", "nota"), ("cartelle", "Cartelle", "cartella"), ("calendario", "Calendario", "calendario"),
-           ("cerca", "Cerca", "cerca"), None, ("archivio", "Archivio", "archivio"), ("cestino", "Cestino", "cestino"),
-           ("impostazioni", "Impostazioni", "impostazioni")]
+SEZIONI = [("note", T("Note"), "nota"), ("cartelle", T("Cartelle"), "cartella"), ("calendario", T("Calendario"), "calendario"),
+           ("cerca", T("Cerca"), "cerca"), None, ("archivio", T("Archivio"), "archivio"), ("cestino", T("Cestino"), "cestino"),
+           ("impostazioni", T("Impostazioni"), "impostazioni")]
 
 
 class MainWindow(QMainWindow):
@@ -401,15 +404,15 @@ class MainWindow(QMainWindow):
         self.update_btn = pulsante("", self.mostra_aggiornamento, "aggiorna", "accento", "#ffffff")
         self.update_btn.hide()
         h.addWidget(self.update_btn)
-        h.addWidget(pulsante("Nuova nota", lambda: self.nuova_nota(False), "nota", "accento", "#ffffff",
-                             "Nuova nota (Ctrl+N)"))
-        h.addWidget(pulsante("Nuova lista", lambda: self.nuova_nota(True), "lista", "ghost", "#ffffff",
-                             "Nuova lista (Ctrl+Maiusc+N)"))
-        self.b_vista = mini("griglia", "Note in griglia", self._cambia_vista, "#ffffff", "miniscuro")
+        h.addWidget(pulsante(T("Nuova nota"), lambda: self.nuova_nota(False), "nota", "accento", "#ffffff",
+                             T("Nuova nota (Ctrl+N)")))
+        h.addWidget(pulsante(T("Nuova lista"), lambda: self.nuova_nota(True), "lista", "ghost", "#ffffff",
+                             T("Nuova lista (Ctrl+Maiusc+N)")))
+        self.b_vista = mini("griglia", T("Note in griglia"), self._cambia_vista, "#ffffff", "miniscuro")
         h.addWidget(self.b_vista)
-        self.b_sync = mini("aggiorna", "Sincronizza adesso (F5)", self._sincronizza_ora, "#ffffff", "miniscuro")
+        self.b_sync = mini("aggiorna", T("Sincronizza adesso (F5)"), self._sincronizza_ora, "#ffffff", "miniscuro")
         h.addWidget(self.b_sync)
-        h.addWidget(mini("info", "Informazioni", self.informazioni, "#ffffff", "miniscuro"))
+        h.addWidget(mini("info", T("Informazioni"), self.informazioni, "#ffffff", "miniscuro"))
         return t
 
     def _barra_laterale(self):
@@ -542,7 +545,7 @@ class MainWindow(QMainWindow):
                         for i, (_, s) in enumerate(da)]
                 voci += [(f"m{i}", "attrezzi", f"{titolo_dati(self.impostazioni)}: {nome_mezzo(m_)}")
                          for i, m_ in enumerate(mezzi)]
-                k = scegli(self.finestra, "Scheda dei lavori", voci + [("vuota", "nota", "Scheda vuota")])
+                k = scegli(self.finestra, T("Scheda dei lavori"), voci + [("vuota", "nota", T("Scheda vuota"))])
                 if k is None:
                     return
                 if k.startswith("a"):
@@ -578,7 +581,7 @@ class MainWindow(QMainWindow):
     def _vista_icona(self):
         griglia = self.impostazioni.value("vista", "righe") == "griglia"
         self.b_vista.setIcon(ic("righe" if griglia else "griglia", "#ffffff", 18))
-        self.b_vista.setToolTip("Note in righe" if griglia else "Note in griglia")
+        self.b_vista.setToolTip(T("Note in righe") if griglia else T("Note in griglia"))
 
     def _cambia_vista(self):
         griglia = self.impostazioni.value("vista", "righe") == "griglia"
@@ -590,17 +593,17 @@ class MainWindow(QMainWindow):
         r = self.regista
         if r.in_corso:
             self.barra_sync.setRange(0, 0)
-            testo = "Sto sincronizzando con Google Drive…"
+            testo = T("Sto sincronizzando con Google Drive…")
         else:
             self.barra_sync.setRange(0, 1)
             self.barra_sync.setValue(0)
             if not r.attiva:
-                testo = "Note colorate, liste e cartelle dei clienti"
+                testo = T("Note colorate, liste e cartelle dei clienti")
             elif r.esito == TUTTO_OK:
                 u = self.impostazioni.value("ultima_sync", 0)
-                testo = "Sincronizzato con Google Drive" + (f" · {dati.data_ora(u)}" if u else "")
+                testo = T("Sincronizzato con Google Drive") + (f" · {dati.data_ora(u)}" if u else "")
             else:
-                testo = r.esito or "Google Drive collegato"
+                testo = r.esito or T("Google Drive collegato")
         self.l_stato.setText(testo)
         self.b_sync.setVisible(r.attiva)
 
@@ -611,7 +614,7 @@ class MainWindow(QMainWindow):
             self.impostazioni.setValue("coppia_nuovo", False)
             a = coppia.arrivo(self.impostazioni)
             if a:
-                self.avvisa(a["testo"], ("Apri", lambda: coppia.apri_arrivo(self)))
+                self.avvisa(a["testo"], (T("Apri"), lambda: coppia.apri_arrivo(self)))
             self.aggiorna_tutto()
 
     def _sincronizza_ora(self):
@@ -663,19 +666,19 @@ class MainWindow(QMainWindow):
             self.regista.subito()
 
     def collega_drive(self):
-        if self.sicurezza.ha_pin and not chiedi_pin(self, self.sicurezza, "Collega Google Drive"):
+        if self.sicurezza.ha_pin and not chiedi_pin(self, self.sicurezza, T("Collega Google Drive")):
             return
-        if not conferma(self, "Collegare Google Drive?",
-                        "Note, cartelle e documenti vengono salvati in una cartella del tuo Google Drive che crei o "
+        if not conferma(self, T("Collegare Google Drive?"),
+                        T("Note, cartelle e documenti vengono salvati in una cartella del tuo Google Drive che crei o "
                         "scegli subito dopo, e restano uguali su tutti i computer e i telefoni collegati allo stesso account. "
                         "tk-note non vede gli altri tuoi file.\n\nAnche il testo delle note protette viene salvato "
                         "lì. Il PIN resta su questo computer: imposta un PIN anche sugli altri dispositivi.\n\n"
-                        "Si apre il browser: scegli l'account e lascia spuntato il permesso su Google Drive.",
-                        "Collega"):
+                        "Si apre il browser: scegli l'account e lascia spuntato il permesso su Google Drive."),
+                        T("Collega")):
             return
         stop = {"v": False}
-        attesa = Attesa(self, "Collegamento a Google Drive", "Completa l'accesso nel browser che si è aperto, poi "
-                                                             "torna qui.", annullabile=True)
+        attesa = Attesa(self, T("Collegamento a Google Drive"), T("Completa l'accesso nel browser che si è aperto, poi "
+                                                             "torna qui."), annullabile=True)
         attesa.annullato.connect(lambda: stop.__setitem__("v", True))
         w = Worker(lambda: self.accesso.collega(annullato=lambda: stop["v"]), self)
 
@@ -694,7 +697,7 @@ class MainWindow(QMainWindow):
                 avviso(self, str(e))
             else:
                 scrivi_log(f"collegamento Drive: {e!r}")
-                avviso(self, "Non sono riuscito a collegare Google Drive. Controlla la connessione e riprova.")
+                avviso(self, T("Non sono riuscito a collegare Google Drive. Controlla la connessione e riprova."))
         w.done.connect(fatto)
         w.failed.connect(fallito)
         w.start()
@@ -702,18 +705,18 @@ class MainWindow(QMainWindow):
 
     def scollega_drive(self, cancella=False):
         s = "cancella" if cancella else "tieni"
-        if not conferma(self, "Cancellare i dati su Google Drive?" if cancella else "Scollegare Google Drive?",
-                        "Quello che c'è su questo computer resta. Gli altri dispositivi collegati li caricheranno di "
-                        "nuovo: scollega prima quelli." if cancella else
-                        "I dati restano su questo computer e su Google Drive, ma non si sincronizzano più.",
-                        "Cancella" if cancella else "Scollega", "cestino" if cancella else "domanda"):
+        if not conferma(self, T("Cancellare i dati su Google Drive?") if cancella else T("Scollegare Google Drive?"),
+                        T("Quello che c'è su questo computer resta. Gli altri dispositivi collegati li caricheranno di "
+                        "nuovo: scollega prima quelli.") if cancella else
+                        T("I dati restano su questo computer e su Google Drive, ma non si sincronizzano più."),
+                        T("Cancella") if cancella else T("Scollega"), "cestino" if cancella else "domanda"):
             return
         if self.regista.in_corso:
-            avviso(self, "Sto sincronizzando: riprova fra poco.")
+            avviso(self, T("Sto sincronizzando: riprova fra poco."))
             return
         vecchio = self.regista.lavoro
         self.regista.cambia(None)
-        attesa = Attesa(self, "Scollego Google Drive", "Un momento…")
+        attesa = Attesa(self, T("Scollego Google Drive"), T("Un momento…"))
 
         def lavoro():
             if s == "cancella":
@@ -732,13 +735,13 @@ class MainWindow(QMainWindow):
                            ("ultimo_altri", 0)):
                 self.impostazioni.setValue(k, val)
             self.regista.cambiato.emit()
-            self.avvisa("Google Drive scollegato")
+            self.avvisa(T("Google Drive scollegato"))
 
         def fallito(e):
             attesa.reject()
             self.regista.cambia(vecchio)
             scrivi_log(f"scollegamento Drive: {e!r}")
-            avviso(self, "Non sono riuscito a scollegare Google Drive. Controlla la connessione e riprova.")
+            avviso(self, T("Non sono riuscito a scollegare Google Drive. Controlla la connessione e riprova."))
         w.done.connect(fatto)
         w.failed.connect(fallito)
         w.start()
@@ -771,14 +774,14 @@ class MainWindow(QMainWindow):
             self.vassoio = QSystemTrayIcon(QIcon(render_icon(64)), self)
             self.vassoio.setToolTip(APP_TITLE)
             m = QMenu()
-            m.addAction("Apri tk-note").triggered.connect(self._in_primo_piano)
+            m.addAction(T("Apri tk-note")).triggered.connect(self._in_primo_piano)
             self.vassoio.setContextMenu(m)
             self.vassoio.messageClicked.connect(self._apri_avvisata)
             self.vassoio.activated.connect(lambda *_: self._in_primo_piano())
             self.vassoio.show()
         testo = n.testo_mostrato.strip()
         self._nota_avvisata = n.id
-        self.vassoio.showMessage(n.nome_visibile, avviso if avviso else "Promemoria" if n.protetta or not testo else testo[:200],
+        self.vassoio.showMessage(n.nome_visibile, avviso if avviso else T("Promemoria") if n.protetta or not testo else testo[:200],
                                  QIcon(render_icon(64)), 15000)
         QApplication.alert(self, 0)
 
@@ -842,7 +845,7 @@ class MainWindow(QMainWindow):
             loop = QEventLoop()
             QTimer.singleShot(20000, loop.quit)
             r.cambiato.connect(lambda: (not r.in_corso) and loop.quit())
-            self.l_stato.setText("Sincronizzo prima di chiudere…")
+            self.l_stato.setText(T("Sincronizzo prima di chiudere…"))
             if not r.in_corso:
                 r.subito()
             if r.in_corso:
@@ -855,30 +858,30 @@ class MainWindow(QMainWindow):
     def informazioni(self):
         from tknote.tk_licenza_qt import InformazioniDialog
         InformazioniDialog(
-            pro.licenza(), APP_TITLE, VERSION, "Note colorate, liste, promemoria e cartelle dei clienti con i "
-                                               "documenti. Le stesse dell'app per telefono.",
+            pro.licenza(), APP_TITLE, VERSION, T("Note colorate, liste, promemoria e cartelle dei clienti con i "
+                                               "documenti. Le stesse dell'app per telefono."),
             render_icon(136), ACCENTO,
-            dati=[("I tuoi dati", data_dir(), "Note e documenti restano su questo computer e, se colleghi Google "
-                                              "Drive, nella cartella che scegli del tuo Drive.")],
+            dati=[(T("I tuoi dati"), data_dir(), T("Note e documenti restano su questo computer e, se colleghi Google "
+                                              "Drive, nella cartella che scegli del tuo Drive."))],
             url_sorgente=URL_SORGENTE, cartella_licenze=cartella_licenze(),
             # Microsoft Store: aggiornamenti e icone del programma li gestisce Windows
             su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
             su_icona_desktop=self._icona_desktop if IS_WIN and not da_store() else None,
-            altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self).exec()
+            altrove=(T("C'è anche per Android e iPhone"), "https://pietrodefilippis.it/app/"), parent=self).exec()
 
     def _icona_desktop(self):
         try:
             path = create_desktop_shortcut()
         except Exception as exc:  # noqa: BLE001
             scrivi_log(f"icona sul Desktop: {exc!r}")
-            avviso(self, "Non sono riuscito a creare l'icona sul Desktop.")
+            avviso(self, T("Non sono riuscito a creare l'icona sul Desktop."))
             return
-        avviso(self, f"Icona creata sul Desktop:\n{path}", tipo="ok")
+        avviso(self, T("Icona creata sul Desktop:\n{0}", path), tipo="ok")
 
     def show_update_button(self, versione):
         self.update_btn.setVisible(bool(versione))
         if versione:
-            self.update_btn.setText(f"Aggiorna a {versione}")
+            self.update_btn.setText(T("Aggiorna a {0}", versione))
 
     def check_updates(self, manuale):
         if da_store():  # gli aggiornamenti arrivano dallo Store
@@ -898,7 +901,7 @@ class MainWindow(QMainWindow):
     def _controllato(self, manifest, manuale):
         if manifest is None:
             if manuale:
-                avviso(self, "Non riesco a controllare gli aggiornamenti: verifica la connessione a internet.",
+                avviso(self, T("Non riesco a controllare gli aggiornamenti: verifica la connessione a internet."),
                        tipo="avviso")
             return
         self.impostazioni.setValue("last_check", time.time())
@@ -907,7 +910,7 @@ class MainWindow(QMainWindow):
             self.impostazioni.setValue("available", "")
             self.show_update_button(None)
             if manuale:
-                avviso(self, f"Hai già l'ultima versione di {APP_TITLE} ({VERSION}).", tipo="ok")
+                avviso(self, T("Hai già l'ultima versione di {0} ({1}).", APP_TITLE, VERSION), tipo="ok")
             return
         self.manifest = manifest
         self.impostazioni.setValue("available", versione)
@@ -929,29 +932,29 @@ class MainWindow(QMainWindow):
     def avvia_aggiornamento(self):
         asset = updater.asset_for(self.manifest)
         if asset is None:
-            avviso(self, "Questa versione non è ancora disponibile per il tuo sistema.")
+            avviso(self, T("Questa versione non è ancora disponibile per il tuo sistema."))
             return
         if not is_installed():
-            avviso(self, "Stai usando la versione di sviluppo: l'aggiornamento automatico funziona solo con la "
-                         "versione installata.")
+            avviso(self, T("Stai usando la versione di sviluppo: l'aggiornamento automatico funziona solo con la "
+                         "versione installata."))
             return
         p = self._pagina_attuale()
         if isinstance(p, EditorNota):
             p.salva()
         dest = os.path.join(updater.download_dir(), os.path.basename(asset["url"].split("?")[0]))
-        prog = Attesa(self, "Aggiornamento in corso", f"Scarico {APP_TITLE} {self.manifest['version']}", True)
+        prog = Attesa(self, T("Aggiornamento in corso"), T("Scarico {0} {1}", APP_TITLE, self.manifest['version']), True)
         prog.show()
         self.dl_thread = t = DownloadThread(asset["url"], dest, asset.get("sha256"), self)
 
         def ok(path):
             prog.barra.setRange(0, 0)
-            prog.stato.setText("Installazione dell'aggiornamento…")
+            prog.stato.setText(T("Installazione dell'aggiornamento…"))
             try:
                 updater.apply_update(path, new_version=str(self.manifest["version"]))
             except Exception as exc:  # noqa: BLE001
                 prog.close()
                 scrivi_log(f"aggiornamento: {exc!r}")
-                avviso(self, "Aggiornamento non riuscito: riprova più tardi.")
+                avviso(self, T("Aggiornamento non riuscito: riprova più tardi."))
                 return
             self.chiusura_per_aggiornamento = True
             QTimer.singleShot(300, QApplication.instance().quit)
@@ -960,7 +963,7 @@ class MainWindow(QMainWindow):
             prog.close()
             if msg:
                 scrivi_log(f"download aggiornamento: {msg}")
-                avviso(self, "Aggiornamento non riuscito: controlla la connessione e riprova.")
+                avviso(self, T("Aggiornamento non riuscito: controlla la connessione e riprova."))
         prog.annullato.connect(t.cancel)
         t.progress.connect(lambda d, tot: prog.avanzamento(d, tot, T("{0} di {1}", dati.dimensione(int(d)), dati.dimensione(int(tot)))))
         t.ok.connect(ok)

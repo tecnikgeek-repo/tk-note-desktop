@@ -43,7 +43,7 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tknote", "*.py"))):
         albero = ast.parse(fh.read())
     for x in ast.walk(albero):
         nome = getattr(getattr(x, "func", None), "id", getattr(getattr(x, "func", None), "attr", ""))
-        if not isinstance(x, ast.Call) or nome not in ("T", "in_lingua", "noti") or not x.args:
+        if not isinstance(x, ast.Call) or nome not in ("T", "in_lingua", "noti", "quanti", "plurale") or not x.args:
             continue
         dove = f"{os.path.basename(f)}:{x.lineno}"
         if nome == "noti":  # testi che arrivano dai dati e si traducono quando si mostrano
@@ -51,6 +51,17 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tknote", "*.py"))):
                 n += 1
                 if not isinstance(a, ast.Constant) or cerca(a.value, catalogo) is None:
                     errori.append(f"{dove} noti() senza traduzione: {ast.unparse(a)[:80]}")
+            continue
+        if nome in ("quanti", "plurale"):  # «1 nota», «3 note»: nel catalogo «nota|note», con le forme di ogni lingua
+            if len(x.args) == 3 and all(isinstance(a, ast.Constant) for a in x.args[1:]):
+                n += 1
+                k = f"{x.args[1].value}|{x.args[2].value}"
+                if k not in catalogo:
+                    errori.append(f"{dove} plurale senza traduzione: {k!r}")
+                else:
+                    forme = [v.count("|") + 1 for v in TESTI[catalogo[k]]]
+                    if forme != [2, 2, 2, 3, 1]:
+                        errori.append(f"plurale con forme sbagliate {forme}: {k!r}")
             continue
         testo = x.args[0]
         if isinstance(testo, ast.JoinedStr):

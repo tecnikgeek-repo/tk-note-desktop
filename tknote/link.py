@@ -2,9 +2,10 @@
 stesse espressioni, così la stessa nota mostra gli stessi collegamenti ovunque."""
 import re
 import urllib.parse
+from tknote.lingua import T
 
 TELEFONO, EMAIL, INDIRIZZO, SITO = "telefono", "email", "indirizzo", "sito"
-AZIONI = {TELEFONO: "Chiama", EMAIL: "Scrivi", INDIRIZZO: "Apri la mappa", SITO: "Apri il sito"}
+AZIONI = {TELEFONO: T("Chiama"), EMAIL: T("Scrivi"), INDIRIZZO: T("Apri la mappa"), SITO: T("Apri il sito")}
 ICONE = {TELEFONO: "telefono", EMAIL: "posta", INDIRIZZO: "mappa", SITO: "sito"}
 
 _A = re.ASCII  # in Dart \w è solo ASCII: le lettere accentate sono scritte a parte (À-ÿ)

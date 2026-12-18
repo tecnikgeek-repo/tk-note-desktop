@@ -85,15 +85,15 @@ class EditorCampi(QWidget):
             e.setPlaceholderText(mostra(c.nome))
             e.textChanged.connect(lambda t, x=c: setattr(x, "valore", t))
             r.addWidget(e, 1)
-            r.addWidget(mini("altro", "Rinomina o togli", lambda _=False, x=c: self._menu(x), "#cbd5e1", "ghost"))
+            r.addWidget(mini("altro", T("Rinomina o togli"), lambda _=False, x=c: self._menu(x), "#cbd5e1", "ghost"))
             self.v.addLayout(r)
         agg = QHBoxLayout()
-        agg.addWidget(pulsante("Aggiungi un dato", self._aggiungi, "piu", "ghost", "#ffffff"))
+        agg.addWidget(pulsante(T("Aggiungi un dato"), self._aggiungi, "piu", "ghost", "#ffffff"))
         agg.addStretch(1)
         self.v.addLayout(agg)
 
     def _aggiungi(self):
-        t = chiedi_testo(self.window(), "Nuovo dato", "", "Nome del dato (es. Telaio, Colore)")
+        t = chiedi_testo(self.window(), T("Nuovo dato"), "", T("Nome del dato (es. Telaio, Colore)"))
         t = originale((t or "").replace(":", " ").strip())
         if t and not any(_chiave(c.nome) == _chiave(t) for c in self.campi):
             self.campi.append(Campo(t))
@@ -103,7 +103,7 @@ class EditorCampi(QWidget):
         from tknote.comuni import _menu
 
         def rinomina():
-            t = chiedi_testo(self.window(), "Rinomina il dato", mostra(c.nome), "Nome del dato")
+            t = chiedi_testo(self.window(), T("Rinomina il dato"), mostra(c.nome), T("Nome del dato"))
             t = (t or "").replace(":", " ").strip()
             if t and t != mostra(c.nome):
                 c.nome = originale(t)
@@ -112,7 +112,7 @@ class EditorCampi(QWidget):
         def togli():
             self.campi.remove(c)
             self.ridisegna()
-        _menu(self, [("modifica", "Rinomina", rinomina), ("cestino", "Togli", togli)], None)
+        _menu(self, [("modifica", T("Rinomina"), rinomina), ("cestino", T("Togli"), togli)], None)
 
 
 def _area(d):
@@ -162,11 +162,11 @@ def scegli_cliente(ctx, titolo):
     """Elenco dei clienti con la ricerca (nome, telefono, targa). Ritorna il cliente o None."""
     from PySide6.QtWidgets import QListWidget, QListWidgetItem
     d = TkDialog(ctx.finestra, 520)
-    d.testa(None, titolo, "Di quale cliente? Poi scegli la vettura." if _vetture(ctx.impostazioni)
-            else "Di quale cliente?")
+    d.testa(None, titolo, T("Di quale cliente? Poi scegli la vettura.") if _vetture(ctx.impostazioni)
+            else T("Di quale cliente?"))
     cerca = QLineEdit()
-    cerca.setPlaceholderText("Cerca per nome, telefono o targa" if _vetture(ctx.impostazioni)
-                             else "Cerca per nome o telefono")
+    cerca.setPlaceholderText(T("Cerca per nome, telefono o targa") if _vetture(ctx.impostazioni)
+                             else T("Cerca per nome o telefono"))
     d.corpo.addWidget(cerca)
     elenco = QListWidget()
     elenco.setMinimumHeight(340)
@@ -189,7 +189,7 @@ def scegli_cliente(ctx, titolo):
             elenco.addItem(it)
         if elenco.count():
             elenco.setCurrentRow(0)
-        errore.setText("" if elenco.count() else "Nessun cliente trovato. Se è nuovo, parti da «Accettazione».")
+        errore.setText("" if elenco.count() else T("Nessun cliente trovato. Se è nuovo, parti da «Accettazione»."))
 
     def ok(*_):
         it = elenco.currentItem()
@@ -199,7 +199,7 @@ def scegli_cliente(ctx, titolo):
     cerca.textChanged.connect(riempi)
     elenco.itemDoubleClicked.connect(ok)
     riempi()
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Continua", "accento", ok)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Continua"), "accento", ok)])
     cerca.setFocus()
     d.exec()
     return esito["c"]
@@ -352,7 +352,7 @@ def scheda_da_accettazione(ctx, acc, dove=None):
         if righe:
             s.righe = righe
         if a.note.strip():
-            s.note = f"Problema riferito dal cliente: {a.note.strip()}"
+            s.note = T("Problema riferito dal cliente: {0}", a.note.strip())
         n = Nota(cartella=dove or acc.cartella, colore=acc.colore, scheda=True)
         n.testo = s.testo
         ar.salva_nota(n)
@@ -396,7 +396,7 @@ def modifica_mezzo(ctx, c, indice=None):
     if vecchia:
         fatti = lavori_sul_mezzo(a, c, vecchia)
         if fatti:
-            st = etichetta("Lavori già fatti:\n" + "\n".join(f"{giorno_mostrato(s.data)} · {s.titolo_mostrato}" for _, s in fatti[:8]),
+            st = etichetta(T("Lavori già fatti:\n") + "\n".join(f"{giorno_mostrato(s.data)} · {s.titolo_mostrato}" for _, s in fatti[:8]),
                            "sotto")
             st.setWordWrap(True)
             v.addWidget(st)
@@ -405,12 +405,12 @@ def modifica_mezzo(ctx, c, indice=None):
     def salva():
         m_ = [Campo(x.nome, x.valore.strip()) for x in editor.campi]
         if not chiave_mezzo(m_):
-            avviso(d, "Scrivi almeno la targa (o il primo dato).")
+            avviso(d, T("Scrivi almeno la targa (o il primo dato)."))
             return
         if vecchia is not None:
             mezzi[indice] = m_
         elif any(chiave_mezzo(x) == chiave_mezzo(m_) for x in mezzi):
-            avviso(d, f"C'è già: {nome_mezzo(m_)}")
+            avviso(d, T("C'è già: {0}", nome_mezzo(m_)))
             return
         else:
             mezzi.append(m_)
@@ -419,7 +419,7 @@ def modifica_mezzo(ctx, c, indice=None):
         esito["ok"] = True
         d.accept()
     _altezza(area, ctx.finestra)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)])
     d.exec()
     return esito["ok"]
 
@@ -430,7 +430,7 @@ def archivio_mezzi(ctx, c):
     from tknote.grafica import conferma
     a, imp = ctx.archivio, ctx.impostazioni
     d = TkDialog(ctx.finestra, 600)
-    d.testa(None, f"{titolo_mezzi(imp)} · {c.nome}", "Le scegli nell'accettazione e nelle schede dei lavori.")
+    d.testa(None, f"{titolo_mezzi(imp)} · {c.nome}", T("Le scegli nell'accettazione e nelle schede dei lavori."))
     area, v = _area(d)
     area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
@@ -453,13 +453,13 @@ def archivio_mezzi(ctx, c):
             n_.setWordWrap(True)
             n_.setMinimumWidth(80)
             h.addWidget(n_, 1)
-            h.addWidget(pulsante("Modifica", lambda _=False, k=i: cambia(k), "modifica", "ghost"))
-            h.addWidget(mini("cestino", "Togli dall'archivio", lambda _=False, k=i: togli(k), "#cbd5e1", "ghost"))
+            h.addWidget(pulsante(T("Modifica"), lambda _=False, k=i: cambia(k), "modifica", "ghost"))
+            h.addWidget(mini("cestino", T("Togli dall'archivio"), lambda _=False, k=i: togli(k), "#cbd5e1", "ghost"))
             v.addWidget(r)
         r = QWidget()
         h = QHBoxLayout(r)
         h.setContentsMargins(0, 6, 0, 0)
-        h.addWidget(pulsante("Aggiungi", lambda: cambia(None), "piu", "ghost", "#ffffff"))
+        h.addWidget(pulsante(T("Aggiungi"), lambda: cambia(None), "piu", "ghost", "#ffffff"))
         h.addStretch(1)
         v.addWidget(r)
 
@@ -470,8 +470,7 @@ def archivio_mezzi(ctx, c):
     def togli(k):
         cc = a.cartella(c.id)
         mezzi = leggi_mezzi(cc.campi)
-        if not conferma(d, f"Togliere {nome_mezzo(mezzi[k])}?", f"Non compare più fra quelli di {cc.nome}. Le schede dei "
-                        "lavori già fatti restano nella cartella.", si="Togli"):
+        if not conferma(d, T("Togliere {0}?", nome_mezzo(mezzi[k])), T("Non compare più fra quelli di {0}. Le schede dei lavori già fatti restano nella cartella.", cc.nome), si=T("Togli")):
             return
         del mezzi[k]
         cc.campi = scrivi_mezzi(mezzi)
@@ -479,7 +478,7 @@ def archivio_mezzi(ctx, c):
         disegna()
     disegna()
     _altezza(area, ctx.finestra)
-    d.pulsanti([("Chiudi", "accento", d.accept)])
+    d.pulsanti([(T("Chiudi"), "accento", d.accept)])
     d.exec()
 
 
@@ -493,13 +492,13 @@ def accettazione(ctx, cartella=None, dove=None):
         return None
     imp, a = ctx.impostazioni, ctx.archivio
     d = TkDialog(ctx.finestra, 560)
-    d.testa(None, "Accettazione", "Il cliente, i suoi dati, il problema e i lavori da fare: la cartella nasce da sola.")
+    d.testa(None, T("Accettazione"), T("Il cliente, i suoi dati, il problema e i lavori da fare: la cartella nasce da sola."))
     area, v = _area(d)
 
     stato = {"cliente": cartella}
-    v.addWidget(titolo_sezione("Numero dell'accettazione"))
+    v.addWidget(titolo_sezione(T("Numero dell'accettazione")))
     numero = QLineEdit(prossimo_numero(a))
-    numero.setPlaceholderText("Numero")
+    numero.setPlaceholderText(T("Numero"))
     v.addWidget(numero)
     spiega_numero = etichetta("", "sotto")
     spiega_numero.setWordWrap(True)
@@ -508,7 +507,7 @@ def accettazione(ctx, cartella=None, dove=None):
     def cambia_numero(*_):
         x = accettazione_numero(a, numero.text())
         if x is None:
-            spiega_numero.setText("Una nuova ha il numero dopo l'ultimo. Lo stesso numero di una già fatta la corregge.")
+            spiega_numero.setText(T("Una nuova ha il numero dopo l'ultimo. Lo stesso numero di una già fatta la corregge."))
             return
         cl = cliente_di(a, x[0].cartella) or (a.cartella(x[0].cartella) if x[0].cartella else None)
         spiega_numero.setText(T("C'è già l'accettazione n. {0}: salvando la correggi (si sovrascrive, PDF compreso).",
@@ -517,9 +516,9 @@ def accettazione(ctx, cartella=None, dove=None):
             stato["caricata"] = x[0].id
             carica_accettazione(cl, x[1])
     numero.textChanged.connect(cambia_numero)
-    v.addWidget(titolo_sezione("Cliente"))
+    v.addWidget(titolo_sezione(T("Cliente")))
     nome, tel, mail, ind = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
-    for w, t in ((nome, "Nome e cognome (o ragione sociale)"), (tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
+    for w, t in ((nome, T("Nome e cognome (o ragione sociale)")), (tel, T("Telefono")), (mail, T("Email")), (ind, T("Indirizzo"))):
         w.setPlaceholderText(t)
         v.addWidget(w)
     clienti = _clienti(a)
@@ -536,7 +535,7 @@ def accettazione(ctx, cartella=None, dove=None):
     scelta = QComboBox()
     rm.addWidget(scelta, 1)
     stato["mezzi"] = []
-    togli = mini("cestino", "Togli dall'elenco del cliente", lambda: togli_mezzo(), "#cbd5e1", "ghost")
+    togli = mini("cestino", T("Togli dall'elenco del cliente"), lambda: togli_mezzo(), "#cbd5e1", "ghost")
     rm.addWidget(togli)
     v.addWidget(riga_mezzi)
     # subito sotto la vettura scelta: in fondo ai dati restava fuori dalla finestra e non si vedeva
@@ -560,8 +559,8 @@ def accettazione(ctx, cartella=None, dove=None):
         fatti = lavori_sul_mezzo(a, stato["cliente"], stato["mezzi"][i]) if i is not None else []
         righe = [descrivi_lavoro(s) for _, s in fatti[:8]]
         if len(fatti) > 8:
-            righe.append(f"e altri {len(fatti) - 8}, nella cartella del cliente")
-        storia.setText(("Lavori già fatti:\n" + "\n".join(righe)) if righe else "")
+            righe.append(T("e altri {0}, nella cartella del cliente", len(fatti) - 8))
+        storia.setText((T("Lavori già fatti:\n") + "\n".join(righe)) if righe else "")
         storia.setVisible(bool(righe))
 
     def carica_mezzi(c):
@@ -570,7 +569,7 @@ def accettazione(ctx, cartella=None, dove=None):
         scelta.clear()
         for m_ in stato["mezzi"]:
             scelta.addItem(nome_mezzo(m_))
-        scelta.addItem("+ Aggiungi")
+        scelta.addItem(T("+ Aggiungi"))
         scelta.setCurrentIndex(0)
         scelta.blockSignals(False)
         riga_mezzi.setVisible(bool(stato["mezzi"]))
@@ -581,9 +580,8 @@ def accettazione(ctx, cartella=None, dove=None):
         if c is None or i is None:
             return
         from tknote.grafica import conferma
-        if not conferma(d, f"Togliere {nome_mezzo(stato['mezzi'][i])}?",
-                        f"Non compare più fra quelli di {c.nome}. Le schede dei lavori già fatti restano nella "
-                        "cartella.", si="Togli"):
+        if not conferma(d, T("Togliere {0}?", nome_mezzo(stato['mezzi'][i])),
+                        T("Non compare più fra quelli di {0}. Le schede dei lavori già fatti restano nella cartella.", c.nome), si=T("Togli")):
             return
         del stato["mezzi"][i]
         c.campi = scrivi_mezzi(stato["mezzi"])
@@ -594,20 +592,20 @@ def accettazione(ctx, cartella=None, dove=None):
     stile = (f"QPlainTextEdit {{ background:transparent; border:1px solid {NAVY_3}; color:#fff;"
              f" border-radius:10px; padding:6px 8px; selection-background-color:{ACCENTO_2}; }}"
              f" QPlainTextEdit:focus {{ border-color:{ACCENTO_2}; }}")
-    v.addWidget(titolo_sezione("Problema riferito dal cliente"))
+    v.addWidget(titolo_sezione(T("Problema riferito dal cliente")))
     problema = QPlainTextEdit()
-    problema.setPlaceholderText("Cosa ha notato il cliente (es. rumore quando frena)")
+    problema.setPlaceholderText(T("Cosa ha notato il cliente (es. rumore quando frena)"))
     problema.setFixedHeight(80)
     problema.setStyleSheet(stile)
     v.addWidget(problema)
-    v.addWidget(titolo_sezione("Lavori da fare"))
+    v.addWidget(titolo_sezione(T("Lavori da fare")))
     lavori = QPlainTextEdit()
-    lavori.setPlaceholderText("Un lavoro per riga (es. Tagliando, Controllo freni)")
+    lavori.setPlaceholderText(T("Un lavoro per riga (es. Tagliando, Controllo freni)"))
     lavori.setFixedHeight(110)
     lavori.setStyleSheet(stile)
     v.addWidget(lavori)
-    nota_lavori = etichetta("Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci "
-                            "sono le righe vuote per scriverlo a penna.", "sotto")
+    nota_lavori = etichetta(T("Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci "
+                            "sono le righe vuote per scriverlo a penna."), "sotto")
     nota_lavori.setWordWrap(True)
     v.addWidget(nota_lavori)
     errore = etichetta("", "errore")
@@ -650,7 +648,7 @@ def accettazione(ctx, cartella=None, dove=None):
     def salva():
         n_ = nome.text().strip()
         if not n_:
-            errore.setText("Scrivi il nome del cliente.")
+            errore.setText(T("Scrivi il nome del cliente."))
             return
         num = numero.text().strip() or prossimo_numero(a)
         gia = accettazione_numero(a, num)
@@ -676,7 +674,7 @@ def accettazione(ctx, cartella=None, dove=None):
         # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
         s = Scheda.da_modello(m)
         s.numero = num
-        s.nome = f"Accettazione · {m.nome_scheda}"
+        s.nome = T("Accettazione · {0}", m.nome_scheda)
         for campo in s.campi:
             x = next((k for k in editor.campi if _chiave(k.nome) == _chiave(campo.nome)), None)
             if x is not None:
@@ -709,7 +707,7 @@ def accettazione(ctx, cartella=None, dove=None):
             T("Accettazione n. {0} salvata nella cartella di {1}, con il PDF", num, c.nome)
         d.accept()
     _altezza(area, ctx.finestra)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva l'accettazione", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva l'accettazione"), "accento", salva)])
     nome.setFocus()
     d.exec()
     n = esito["nota"]
@@ -720,10 +718,10 @@ def accettazione(ctx, cartella=None, dove=None):
 
 
 _VOCI_ATTIVITA = [
-    ("ragioneSociale", "Nome dell'attività (es. Officina Rossi)"), ("indirizzo", "Indirizzo"), ("cap", "CAP"),
-    ("citta", "Città"), ("provincia", "Provincia"), ("piva", "Partita IVA"), ("codiceFiscale", "Codice fiscale"),
-    ("telefono", "Telefono"), ("email", "Email"), ("pec", "PEC"), ("sito", "Sito"), ("iban", "IBAN"),
-    ("noteFooter", "Note in fondo alle stampe"),
+    ("ragioneSociale", T("Nome dell'attività (es. Officina Rossi)")), ("indirizzo", T("Indirizzo")), ("cap", T("CAP")),
+    ("citta", T("Città")), ("provincia", T("Provincia")), ("piva", T("Partita IVA")), ("codiceFiscale", T("Codice fiscale")),
+    ("telefono", T("Telefono")), ("email", T("Email")), ("pec", T("PEC")), ("sito", T("Sito")), ("iban", "IBAN"),
+    ("noteFooter", T("Note in fondo alle stampe")),
 ]
 
 
@@ -732,7 +730,7 @@ def la_tua_attivita(ctx):
     imp = ctx.impostazioni
     i = leggi_intestazione(imp)
     d = TkDialog(ctx.finestra, 520)
-    d.testa(None, "La tua attività", "Esce in alto nelle stampe e nei PDF. È la stessa di tk-clienti.")
+    d.testa(None, T("La tua attività"), T("Esce in alto nelle stampe e nei PDF. È la stessa di tk-clienti."))
     area, v = _area(d)
     caselle = {}
     for k, t in _VOCI_ATTIVITA:
@@ -748,10 +746,10 @@ def la_tua_attivita(ctx):
         esito["ok"] = True
         d.accept()
     _altezza(area, ctx.finestra)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)])
     d.exec()
     if esito["ok"]:
-        ctx.avvisa("Intestazione salvata")
+        ctx.avvisa(T("Intestazione salvata"))
         r = getattr(ctx, "regista", None)
         if r is not None and hasattr(r, "fra_poco"):
             r.fra_poco()

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QCheckBox, QFrame, QScrollArea, QVBoxLayout, QWidg
 
 from tknote import dati
 from tknote.link import url_mappa
+from tknote.lingua import T
 
 
 # ───────────────────────── file con il loro nome vero ─────────────────────────
@@ -117,10 +118,10 @@ def invia_documenti(ctx, documenti, oggetto=""):
     if not documenti:
         return
     d = TkDialog(ctx.finestra, 480)
-    d.testa(ic("posta", "#ffffff", 30).pixmap(30, 30), "Invia i documenti",
-            "Spunta quelli da mandare: vanno tutti insieme come allegati della mail, oppure copiali e incollali "
-            "dove vuoi.")
-    tutti = QCheckBox("Tutti")
+    d.testa(ic("posta", "#ffffff", 30).pixmap(30, 30), T("Invia i documenti"),
+            T("Spunta quelli da mandare: vanno tutti insieme come allegati della mail, oppure copiali e incollali "
+            "dove vuoi."))
+    tutti = QCheckBox(T("Tutti"))
     tutti.setChecked(True)
     tutti.setStyleSheet("font-weight:800;")
     d.corpo.addWidget(tutti)
@@ -156,7 +157,7 @@ def invia_documenti(ctx, documenti, oggetto=""):
     def scelti():
         x = [doc for c, doc in caselle if c.isChecked()]
         if not x:
-            avviso(d, "Spunta almeno un documento.")
+            avviso(d, T("Spunta almeno un documento."))
         return x
 
     def copia():
@@ -166,10 +167,10 @@ def invia_documenti(ctx, documenti, oggetto=""):
         try:
             copia_file_negli_appunti(copie_con_nome(ctx.archivio, x))
         except OSError:
-            avviso(d, "Non sono riuscito a copiare i documenti.")
+            avviso(d, T("Non sono riuscito a copiare i documenti."))
             return
         d.accept()
-        ctx.avvisa(f"{dati.quanti(len(x), 'documento copiato', 'documenti copiati')}: incollali nella mail con Ctrl+V")
+        ctx.avvisa(T("{0}: incollali nella mail con Ctrl+V", dati.quanti(len(x), 'documento copiato', 'documenti copiati')))
 
     def email():
         x = scelti()
@@ -178,19 +179,19 @@ def invia_documenti(ctx, documenti, oggetto=""):
         try:
             percorsi = copie_con_nome(ctx.archivio, x)
         except OSError:
-            avviso(d, "Non sono riuscito a preparare i documenti.")
+            avviso(d, T("Non sono riuscito a preparare i documenti."))
             return
         d.accept()
         if not email_con_allegati(percorsi, oggetto or ", ".join(doc.nome for doc in x)[:120]):
             # nessun programma di posta: i file restano negli appunti, da incollare nella mail del browser
             copia_file_negli_appunti(percorsi)
-            avviso(ctx.finestra, "Sul computer non c'è un programma di posta da aprire. Ho copiato i documenti: "
+            avviso(ctx.finestra, T("Sul computer non c'è un programma di posta da aprire. Ho copiato i documenti: "
                                  "apri la tua mail e incollali con Ctrl+V, oppure trascinali dalla cartella che "
-                                 "si apre.")
+                                 "si apre."))
             from tknote.grafica import apri_url
             apri_url(QUrl.fromLocalFile(os.path.dirname(percorsi[0])).toString())
 
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Copia", "ghost", copia), ("Invia per email", "accento", email)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Copia"), "ghost", copia), (T("Invia per email"), "accento", email)])
     d.exec()
 
 
@@ -200,13 +201,13 @@ def testo_cliente(c):
     """L'intestazione completa del cliente, pronta da mandare (con il link alla posizione sulla mappa)."""
     righe = [c.nome]
     if c.indirizzo:
-        righe.append(f"Indirizzo: {c.indirizzo}")
+        righe.append(T("Indirizzo: {0}", c.indirizzo))
     if c.telefono:
-        righe.append(f"Telefono: {c.telefono}")
+        righe.append(T("Telefono: {0}", c.telefono))
     if c.email:
-        righe.append(f"Email: {c.email}")
+        righe.append(T("Email: {0}", c.email))
     if c.indirizzo:
-        righe.append(f"Posizione: {url_mappa(c.indirizzo)}")
+        righe.append(T("Posizione: {0}", url_mappa(c.indirizzo)))
     return "\n".join(righe)
 
 
@@ -215,14 +216,14 @@ def condividi_cliente(ctx, c):
     from tknote.comuni import copia_testo
     from tknote.grafica import apri_url, scegli
     testo = testo_cliente(c)
-    v = scegli(ctx.finestra, "Condividi i dati del cliente", [
-        ("copia", "copia", "Copia (da incollare dove vuoi)"),
-        ("wa", "nota", "Manda su WhatsApp"),
-        ("mail", "posta", "Manda per email"),
+    v = scegli(ctx.finestra, T("Condividi i dati del cliente"), [
+        ("copia", "copia", T("Copia (da incollare dove vuoi)")),
+        ("wa", "nota", T("Manda su WhatsApp")),
+        ("mail", "posta", T("Manda per email")),
     ])
     if v == "copia":
         copia_testo(testo)
-        ctx.avvisa("Dati del cliente copiati")
+        ctx.avvisa(T("Dati del cliente copiati"))
     elif v == "wa":
         apri_url("https://api.whatsapp.com/send?text=" + urllib.parse.quote(testo))
     elif v == "mail":

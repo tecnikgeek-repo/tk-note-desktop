@@ -54,8 +54,8 @@ def scegli_settore(ctx, primo_avvio=False):
     imp = ctx.impostazioni
     l = modelli(imp)
     d = TkDialog(ctx.finestra, 520)
-    d.testa(None, "Di cosa ti occupi?", "Le schede lavori nascono con i campi giusti per il tuo lavoro (per l'officina:"
-                                        " targa, km, ricambi). Puoi cambiarli e aggiungerne quando vuoi.")
+    d.testa(None, T("Di cosa ti occupi?"), T("Le schede lavori nascono con i campi giusti per il tuo lavoro (per l'officina:"
+                                        " targa, km, ricambi). Puoi cambiarli e aggiungerne quando vuoi."))
     lista = QListWidget()
     lista.setObjectName("settori")
     lista.setMinimumHeight(380)
@@ -71,7 +71,7 @@ def scegli_settore(ctx, primo_avvio=False):
         lista.addItem(it)
         if m.id == attuale:
             lista.setCurrentItem(it)
-    it = QListWidgetItem("Il mio settore non c'è: lo creo io")
+    it = QListWidgetItem(T("Il mio settore non c'è: lo creo io"))
     it.setData(Qt.ItemDataRole.UserRole, "+")
     it.setIcon(ic("piu", "#fdba74", 18))
     lista.addItem(it)
@@ -85,9 +85,9 @@ def scegli_settore(ctx, primo_avvio=False):
         esito["v"] = item.data(Qt.ItemDataRole.UserRole)
         d.accept()
     lista.itemDoubleClicked.connect(scelto)
-    voci = [("Salta (scheda generica)", "ghost", lambda: (esito.__setitem__("v", "generico"), d.accept()))] \
-        if primo_avvio else [("Annulla", "ghost", d.reject)]
-    d.pulsanti(voci + [("Scegli", "accento", lambda: scelto())])
+    voci = [(T("Salta (scheda generica)"), "ghost", lambda: (esito.__setitem__("v", "generico"), d.accept()))] \
+        if primo_avvio else [(T("Annulla"), "ghost", d.reject)]
+    d.pulsanti(voci + [(T("Scegli"), "accento", lambda: scelto())])
     d.exec()
     v = esito["v"]
     if v is None:
@@ -120,14 +120,14 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
     per_scheda: si cambia la scheda aperta, con la casella per usarlo anche per le prossime."""
     m = m.copia()
     d = TkDialog(ctx.finestra, 560)
-    d.testa(None, "Nuovo settore" if nuovo else ("Campi della scheda" if per_scheda else "Campi del settore"),
-            "Doppio clic su un nome per cambiarlo.")
+    d.testa(None, T("Nuovo settore") if nuovo else (T("Campi della scheda") if per_scheda else T("Campi del settore")),
+            T("Doppio clic su un nome per cambiarlo."))
     e_settore = QLineEdit(mostra(m.settore))
-    e_settore.setPlaceholderText("Settore (es. Officina, Edilizia)")
+    e_settore.setPlaceholderText(T("Settore (es. Officina, Edilizia)"))
     if not per_scheda:
         d.corpo.addWidget(e_settore)
     e_scheda = QLineEdit(nome_mostrato(m.nome_scheda))
-    e_scheda.setPlaceholderText("Nome della scheda (es. Manutenzione auto)")
+    e_scheda.setPlaceholderText(T("Nome della scheda (es. Manutenzione auto)"))
     d.corpo.addWidget(e_scheda)
 
     def elenco(titolo, voci, aggiungi):
@@ -168,7 +168,7 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
             r = l.currentRow()
             if r >= 0:
                 l.takeItem(r)
-        for testo, f in (("Aggiungi", piu), ("Più su", su), ("Togli", togli)):
+        for testo, f in ((T("Aggiungi"), piu), (T("Più su"), su), (T("Togli"), togli)):
             b = QPushButton(testo)
             b.setObjectName("ghost")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -179,12 +179,12 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
         d.corpo.addLayout(riga)
         return l
 
-    l_campi = elenco("CAMPI IN ALTO (targa, km, indirizzo…)", m.campi, "Campo nuovo")
-    l_colonne = elenco("COLONNE DELLE RIGHE (prima di quantità e prezzo)", m.colonne, "Colonna nuova")
+    l_campi = elenco(T("CAMPI IN ALTO (targa, km, indirizzo…)"), m.campi, T("Campo nuovo"))
+    l_colonne = elenco(T("COLONNE DELLE RIGHE (prima di quantità e prezzo)"), m.colonne, T("Colonna nuova"))
     e_quantita = QLineEdit(mostra(m.quantita))
-    e_quantita.setPlaceholderText("Come si chiama la quantità (Quantità, Ore, Mq, Giorni…)")
+    e_quantita.setPlaceholderText(T("Come si chiama la quantità (Quantità, Ore, Mq, Giorni…)"))
     d.corpo.addWidget(e_quantita)
-    anche = QCheckBox("Usali anche per le prossime schede")
+    anche = QCheckBox(T("Usali anche per le prossime schede"))
     anche.setStyleSheet("color:#e2e8f0; font-weight:700;")
     if per_scheda:
         d.corpo.addWidget(anche)
@@ -213,7 +213,7 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
             salva_modello(ctx.impostazioni, m)
         esito["v"] = m
         d.accept()
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)])
     d.exec()
     return esito["v"]
 
@@ -297,7 +297,7 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
         p.append("<br><br><br><table width='100%'><tr><td></td><td width='240' align='center'>"
                  "<div style='border-top:1px solid #0f172a;'>&nbsp;</div>"
                  f"<div style='font-size:8.5pt; color:#475569;'>{e(T('Firma del cliente per accettazione'))}</div></td></tr></table>")
-    piede = [f"IBAN {i['iban'].strip()}" if str(i.get("iban") or "").strip() else "", str(i.get("noteFooter") or "").strip()]
+    piede = [T("IBAN {0}", i['iban'].strip()) if str(i.get("iban") or "").strip() else "", str(i.get("noteFooter") or "").strip()]
     p += [f"<br><div style='font-size:8.5pt; color:#475569;'>{e(r).replace(chr(10), '<br>')}</div>" for r in piede if r]
     p.append("</body></html>")
     return "".join(p)
@@ -391,7 +391,7 @@ class PannelloScheda(QWidget):
         v.addWidget(self.storia_f)
 
         testa = QHBoxLayout()
-        testa.addWidget(_titoletto("Righe"))
+        testa.addWidget(_titoletto(T("Righe")))
         testa.addStretch(1)
         self.l_quante = _titoletto("0")
         testa.addWidget(self.l_quante)
@@ -406,9 +406,9 @@ class PannelloScheda(QWidget):
         tot = QFrame(objectName="cardfissa")
         h = QHBoxLayout(tot)
         h.setContentsMargins(18, 12, 18, 12)
-        h.addWidget(pulsante("Aggiungi una riga", self._aggiungi_riga, "piu"))
+        h.addWidget(pulsante(T("Aggiungi una riga"), self._aggiungi_riga, "piu"))
         h.addStretch(1)
-        h.addWidget(_titoletto("Totale"))
+        h.addWidget(_titoletto(T("Totale")))
         self.l_totale = QLabel()
         self.l_totale.setStyleSheet(f"color:{NAVY}; font-size:28px; font-weight:900; background:transparent;")
         h.addWidget(self.l_totale)
@@ -417,8 +417,8 @@ class PannelloScheda(QWidget):
         nf = QFrame(objectName="cardfissa")
         nv = QVBoxLayout(nf)
         nv.setContentsMargins(16, 12, 16, 12)
-        nv.addWidget(_titoletto("Problema riferito dal cliente" if scheda.accettazione
-                                else "Note (garanzia, prossimo controllo…)"))
+        nv.addWidget(_titoletto(T("Problema riferito dal cliente") if scheda.accettazione
+                                else T("Note (garanzia, prossimo controllo…)")))
         self.e_note = QPlainTextEdit(scheda.note)
         self.e_note.setFixedHeight(80)
         self.e_note.textChanged.connect(self._note)
@@ -432,12 +432,12 @@ class PannelloScheda(QWidget):
         if scheda.accettazione and nota.cartella:
             from tknote.accettazione import scheda_lavori_numero
             gia = scheda_lavori_numero(ctx.archivio, nota.cartella, scheda.numero)
-            bottoni.addWidget(pulsante("Apri la scheda dei lavori" if gia else "Crea la scheda dei lavori",
+            bottoni.addWidget(pulsante(T("Apri la scheda dei lavori") if gia else T("Crea la scheda dei lavori"),
                                        self.scheda_lavori, "attrezzi", "accento", "#ffffff"))
-        bottoni.addWidget(pulsante("Manda al cliente", self.manda, "posta", "accento", "#ffffff"))
-        bottoni.addWidget(pulsante("Stampa", self.stampa, "stampa"))
-        bottoni.addWidget(pulsante("Salva il PDF nella cartella", self.salva_pdf, "pdf"))
-        bottoni.addWidget(pulsante("Crea il conto da incassare", self.crea_conto, "spunta"))
+        bottoni.addWidget(pulsante(T("Manda al cliente"), self.manda, "posta", "accento", "#ffffff"))
+        bottoni.addWidget(pulsante(T("Stampa"), self.stampa, "stampa"))
+        bottoni.addWidget(pulsante(T("Salva il PDF nella cartella"), self.salva_pdf, "pdf"))
+        bottoni.addWidget(pulsante(T("Crea il conto da incassare"), self.crea_conto, "spunta"))
         v.addWidget(bw)
         v.addStretch(1)
         self._costruisci()
@@ -451,7 +451,7 @@ class PannelloScheda(QWidget):
         t.setStyleSheet(f"color:{self.colore}; font-size:12px; font-weight:900; letter-spacing:1px; background:transparent;")
         riga.addWidget(t)
         riga.addStretch(1)
-        riga.addWidget(pulsante("Campi", self.cambia_campi, "modifica"))
+        riga.addWidget(pulsante(T("Campi"), self.cambia_campi, "modifica"))
         self.l_testata.addLayout(riga)
         g = QGridLayout()
         g.setHorizontalSpacing(12)
@@ -461,7 +461,7 @@ class PannelloScheda(QWidget):
         data.setDisplayFormat(formato_data_breve())
         data.setMinimumHeight(38)
         data.dateChanged.connect(self._data)
-        voci = [("Data del lavoro", data)]
+        voci = [(T("Data del lavoro"), data)]
         for c in s.campi:
             e = QLineEdit(c.valore)
             e.textEdited.connect(lambda t, x=c: self._campo(x, t))
@@ -488,10 +488,10 @@ class PannelloScheda(QWidget):
         self.storia_f.setVisible(bool(l))
         if not l:
             return
-        self.l_storia.addWidget(_titoletto(f"Lavori già fatti ({len(l)})"))
+        self.l_storia.addWidget(_titoletto(T("Lavori già fatti ({0})", len(l))))
         for n, s in (l if self.storia_tutta else l[:3]):
             r = Cliccabile("lavorofatto")
-            r.setToolTip("Apri")
+            r.setToolTip(T("Apri"))
             h = QHBoxLayout(r)
             h.setContentsMargins(0, 5, 0, 5)
             t = QLabel(descrivi_lavoro(s))
@@ -507,7 +507,7 @@ class PannelloScheda(QWidget):
             self.l_storia.addWidget(r)
         if len(l) > 3:
             riga = QHBoxLayout()
-            riga.addWidget(pulsante("Mostra meno" if self.storia_tutta else f"Mostra tutti ({len(l)})",
+            riga.addWidget(pulsante(T("Mostra meno") if self.storia_tutta else T("Mostra tutti ({0})", len(l)),
                                     self._storia_apri))
             riga.addStretch(1)
             self.l_storia.addLayout(riga)
@@ -548,7 +548,7 @@ class PannelloScheda(QWidget):
             imp.setStyleSheet(f"color:{NAVY}; font-weight:800; background:transparent;")
             self.importi.append((r, imp))
             self.griglia.addWidget(imp, i, len(s.colonne) + 2)
-            self.griglia.addWidget(mini("chiudi", "Togli la riga", lambda _=False, x=r: self._togli(x), "#94a3b8"),
+            self.griglia.addWidget(mini("chiudi", T("Togli la riga"), lambda _=False, x=r: self._togli(x), "#94a3b8"),
                                    i, len(s.colonne) + 3)
         for k in range(len(s.colonne)):
             self.griglia.setColumnStretch(k, 3 if s.colonne[k].lower().startswith(("desc", "lavoraz", "prodott", "serviz"))
@@ -586,7 +586,7 @@ class PannelloScheda(QWidget):
     def _prezzo(self, r, t, w):
         x = 0 if not t.strip() else centesimi_da(t)
         w.setStyleSheet(f"border-color:{ROSSO};" if x is None else "")
-        w.setToolTip("Solo il prezzo, es. 12,50" if x is None else "")
+        w.setToolTip(T("Solo il prezzo, es. 12,50") if x is None else "")
         if x is not None:
             r.prezzo = x
             self.cambiato()
@@ -602,8 +602,8 @@ class PannelloScheda(QWidget):
         self._costruisci_righe()
 
     def _togli(self, r):
-        if not r.vuota and not conferma(self.ctx.finestra, "Togliere questa riga?",
-                                        " — ".join(t for t in r.testi if t.strip()), "Togli"):
+        if not r.vuota and not conferma(self.ctx.finestra, T("Togliere questa riga?"),
+                                        " — ".join(t for t in r.testi if t.strip()), T("Togli")):
             return
         self.s.righe.remove(r)
         if not self.s.righe:
@@ -662,15 +662,15 @@ class PannelloScheda(QWidget):
                 return
             nome, contatti = self._cliente()
             _documento(self.s, nome, contatti, leggi_intestazione(self.ctx.impostazioni)).print_(printer)
-            self.ctx.avvisa("Mandata alla stampante")
+            self.ctx.avvisa(T("Mandata alla stampante"))
         except Exception:  # noqa: BLE001
-            avviso(self.ctx.finestra, "Non sono riuscito a stampare la scheda. Riprova.")
+            avviso(self.ctx.finestra, T("Non sono riuscito a stampare la scheda. Riprova."))
 
     def salva_pdf(self):
         c = self._cartella()
         if c is None:
-            avviso(self.ctx.finestra, "Questa scheda non è nella cartella di un cliente: spostala in una cartella e "
-                                      "riprova.")
+            avviso(self.ctx.finestra, T("Questa scheda non è nella cartella di un cliente: spostala in una cartella e "
+                                      "riprova."))
             return
         try:
             # la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
@@ -678,16 +678,16 @@ class PannelloScheda(QWidget):
             self.ctx.avvisa(T("PDF aggiornato nella cartella di {0}", c.nome) if aggiornato else
                             T("PDF salvato nella cartella di {0}", c.nome))
         except Exception:  # noqa: BLE001
-            avviso(self.ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
+            avviso(self.ctx.finestra, T("Non sono riuscito a salvare il PDF. Riprova."))
 
     def manda(self):
         nome, _ = self._cliente()
         t = self.s.riepilogo(nome)
-        k = scegli(self.ctx.finestra, "Manda la scheda al cliente", [
-            ("whatsapp", "telefono", "Con WhatsApp (testo)"),
-            ("email", "posta", "Per email (testo)"),
-            ("copia", "copia", "Copia il testo"),
-            ("pdf", "pdf", "Salva il PDF nella cartella, da allegare"),
+        k = scegli(self.ctx.finestra, T("Manda la scheda al cliente"), [
+            ("whatsapp", "telefono", T("Con WhatsApp (testo)")),
+            ("email", "posta", T("Per email (testo)")),
+            ("copia", "copia", T("Copia il testo")),
+            ("pdf", "pdf", T("Salva il PDF nella cartella, da allegare")),
         ])
         if k == "whatsapp":
             apri_url("https://api.whatsapp.com/send?text=" + quote(t))
@@ -695,24 +695,24 @@ class PannelloScheda(QWidget):
             apri_url(f"mailto:?subject={quote(self.s.nome_mostrato)}&body={quote(t.replace('*', ''))}")
         elif k == "copia":
             copia_testo(t)
-            self.ctx.avvisa("Scheda copiata: incollala nel messaggio")
+            self.ctx.avvisa(T("Scheda copiata: incollala nel messaggio"))
         elif k == "pdf":
             self.salva_pdf()
 
     def crea_conto(self):
         s, a = self.s, self.ctx.archivio
         if s.totale <= 0:
-            avviso(self.ctx.finestra, "Prima scrivi i prezzi: il conto parte dal totale della scheda.")
+            avviso(self.ctx.finestra, T("Prima scrivi i prezzi: il conto parte dal totale della scheda."))
             return
         from tknote.dati import Nota
         titolo = " ".join(p for p in (s.nome_mostrato, s.oggetto, T("del {0}", giorno_mostrato(s.data))) if p.strip())
         # il conto fatto dal telefono, o prima di cambiare lingua
-        in_italiano = " ".join(p for p in (s.nome, s.oggetto, f"del {giorno_scritto(s.data)}") if p.strip())
+        in_italiano = " ".join(p for p in (s.nome, s.oggetto, T("del {0}", giorno_scritto(s.data))) if p.strip())
         gia = next((n for n in a.note_in(self.nota.cartella) if n.conto and n.titolo.strip() in (titolo, in_italiano)), None) \
             if self.nota.cartella else None
         if gia is not None:
-            if not conferma(self.ctx.finestra, "C'è già il conto di questa scheda",
-                            f"Aggiorno l'importo a {euro_mostrato(s.totale)}?", "Aggiorna"):
+            if not conferma(self.ctx.finestra, T("C'è già il conto di questa scheda"),
+                            T("Aggiorno l'importo a {0}?", euro_mostrato(s.totale)), T("Aggiorna")):
                 return
             c = Conto.da_testo(gia.testo)
             c.importo = s.totale

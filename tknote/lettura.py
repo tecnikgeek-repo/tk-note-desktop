@@ -5,6 +5,7 @@ import re
 import zipfile
 from datetime import datetime, timedelta
 from xml.etree import ElementTree as ET
+from tknote.lingua import T
 
 RIGHE_MASSIME, COLONNE_MASSIME = 5000, 80
 
@@ -134,7 +135,7 @@ def _xlsx(b):
                 elif t == "inlineStr":
                     riga.append(scritte(c))
                 elif t == "b":
-                    riga.append("VERO" if v == "1" else "FALSO")
+                    riga.append(T("VERO") if v == "1" else T("FALSO"))
                 elif t in ("str", "e"):
                     riga.append(v)
                 else:

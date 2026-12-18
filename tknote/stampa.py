@@ -8,6 +8,7 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 
 from tknote import dati, lettura
 from tknote.grafica import avviso
+from tknote.lingua import T
 
 LEGGIBILI_STAMPA = {"xlsx", "xlsm", "ods", "csv", "docx", "odt", "rtf", "txt", "md", "log", "json", "xml", "ini",
                     "cfg", "tsv"}
@@ -32,7 +33,7 @@ def _html_fogli(fogli):
                                           for c in range(colonne)) + "</tr>")
         parti.append("</table>")
     if len(parti) == 1:
-        parti.append("<p>Il foglio è vuoto</p>")
+        parti.append("<p>" + T("Il foglio è vuoto") + "</p>")
     parti.append("</body></html>")
     return "".join(parti)
 
@@ -72,8 +73,8 @@ def stampa_documento(ctx, d, letto=None):
     """Apre la finestra di stampa del computer. letto = fogli o testo già letti dal lettore, se ci sono."""
     f = ctx.archivio.file_di(d)
     if d.tipo not in (dati.PDF, dati.IMMAGINE) and d.estensione not in LEGGIBILI_STAMPA:
-        avviso(ctx.finestra, "Questo tipo di file si stampa dal programma che lo apre: usa «Apri con un altro "
-                             "programma».")
+        avviso(ctx.finestra, T("Questo tipo di file si stampa dal programma che lo apre: usa «Apri con un altro "
+                             "programma»."))
         return
     try:
         contenuto = letto
@@ -89,7 +90,7 @@ def stampa_documento(ctx, d, letto=None):
                                           QPageLayout.Orientation.Portrait, QMarginsF(12, 12, 12, 12),
                                           QPageLayout.Unit.Millimeter))
         dlg = QPrintDialog(printer, ctx.finestra)
-        dlg.setWindowTitle(f"Stampa «{d.nome}»")
+        dlg.setWindowTitle(T("Stampa «{0}»", d.nome))
         if dlg.exec() != QPrintDialog.DialogCode.Accepted:
             return
         if d.tipo == dati.PDF:
@@ -116,6 +117,6 @@ def stampa_documento(ctx, d, letto=None):
                 font.setPointSizeF(10.5)
                 doc.setDefaultFont(font)
             doc.print_(printer)
-        ctx.avvisa("Mandato alla stampante")
+        ctx.avvisa(T("Mandato alla stampante"))
     except Exception:
-        avviso(ctx.finestra, "Non sono riuscito a stampare il documento. Prova con «Apri con un altro programma».")
+        avviso(ctx.finestra, T("Non sono riuscito a stampare il documento. Prova con «Apri con un altro programma»."))

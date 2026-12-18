@@ -31,7 +31,7 @@ def _vista_griglia(ctx):
 
 class PaginaNote(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Note")
+        super().__init__(ctx, T("Note"))
         self.filtro = None  # colore scelto, None = tutte
         self.solo_oggi = True  # all'apertura solo le note di oggi (se ce ne sono); «Tutte le note» mostra il resto
         self.ordine = QComboBox()
@@ -41,7 +41,7 @@ class PaginaNote(Pagina):
         self.ordine.setCurrentIndex(max(0, i))
         self.ordine.currentIndexChanged.connect(self._cambia_ordine)
         # l'Archivio a portata di mano anche qui, come nell'app (oltre che nel menu a sinistra)
-        self.b_archivio = pulsante("Archivio", lambda: ctx.sezione("archivio"), "archivio")
+        self.b_archivio = pulsante(T("Archivio"), lambda: ctx.sezione("archivio"), "archivio")
         self.azioni.addWidget(self.b_archivio)
         self.azioni.addWidget(self.ordine)
         # pastiglie dei colori
@@ -72,8 +72,8 @@ class PaginaNote(Pagina):
             b.clicked.connect(lambda _=False, v=valore: self._filtra(v))
             self.pastiglie.addWidget(b)
         if n_oggi:
-            p(f"Oggi ({n_oggi})", "oggi", ACCENTO_SCURO)
-        p("Tutte", None)
+            p(T("Oggi ({0})", n_oggi), "oggi", ACCENTO_SCURO)
+        p(T("Tutte"), None)
         for c in (usati if len(usati) > 1 else []):
             nome, _, striscia = colore_nota(c)
             p(nome, c, striscia)
@@ -101,7 +101,7 @@ class PaginaNote(Pagina):
             self.corpo.addWidget(sapevi)
         tutte = a.note
         n_arch = len(a.archiviate)
-        self.b_archivio.setText(f"Archivio ({n_arch})" if n_arch else "Archivio")
+        self.b_archivio.setText(T("Archivio ({0})", n_arch) if n_arch else T("Archivio"))
         g = date.today()
         n_oggi = len([n for n in tutte + a.archiviate if dati.cade_il(n, g)])
         if self.solo_oggi and n_oggi:
@@ -110,7 +110,7 @@ class PaginaNote(Pagina):
             self.l_sotto.setText(T("Oggi: {0}", quanti(n_oggi, "appuntamento", "appuntamenti")))
             self.corpo.addWidget(riquadro_oggi(self.ctx, tutte + a.archiviate))
             r = QHBoxLayout()
-            r.addWidget(pulsante(f"Tutte le note ({len(tutte)})", self.tutte, "nota"))
+            r.addWidget(pulsante(T("Tutte le note ({0})", len(tutte)), self.tutte, "nota"))
             r.addStretch(1)
             self.corpo.addLayout(r)
             return
@@ -119,8 +119,8 @@ class PaginaNote(Pagina):
                            self.ctx.impostazioni.value("ordine", "modifica"))
         self.l_sotto.setText(quanti(len(tutte), "nota", "note"))
         if not tutte:
-            self.corpo.addWidget(StatoVuoto("nota", "Nessuna nota", "Crea la prima con «Nuova nota» o «Nuova lista» "
-                                                                    "qui in alto (Ctrl+N)."))
+            self.corpo.addWidget(StatoVuoto("nota", T("Nessuna nota"), T("Crea la prima con «Nuova nota» o «Nuova lista» "
+                                                                    "qui in alto (Ctrl+N).")))
             return
         self.corpo.addWidget(ElencoNote(self.ctx, note, _vista_griglia(self.ctx)))
 
@@ -150,7 +150,7 @@ def riquadro_oggi(ctx, note):
     i.setPixmap(ic("calendario", ACCENTO_SCURO, 20).pixmap(20, 20))
     i.setStyleSheet("background:transparent; border:none;")
     h.addWidget(i)
-    t = QLabel("Oggi")
+    t = QLabel(T("Oggi"))
     t.setStyleSheet(f"color:{NAVY}; font-size:16px; font-weight:800; background:transparent; border:none;")
     h.addWidget(t)
     d = QLabel(giorno_mese(g, settimana=True))
@@ -183,7 +183,7 @@ def _pallino(colore):
 
 def nuova_cartella(ctx, padre=None, cliente=False):
     c = Cartella(padre=padre, cliente=cliente)
-    if dialogo_cartella(ctx.finestra, c, "Nuovo cliente" if cliente else "Nuova cartella", ctx.impostazioni):
+    if dialogo_cartella(ctx.finestra, c, T("Nuovo cliente") if cliente else T("Nuova cartella"), ctx.impostazioni):
         ctx.archivio.salva_cartella(c)
         return c
     return None
@@ -191,34 +191,34 @@ def nuova_cartella(ctx, padre=None, cliente=False):
 
 class PaginaCartelle(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Cartelle")
+        super().__init__(ctx, T("Cartelle"))
         from tknote.accettazione import accettazione, scheda_di_un_cliente, _vetture
-        self.azioni.addWidget(pulsante("Accettazione", lambda: accettazione(ctx), "preventivo",
-                                       tip="Arriva un cliente: i suoi dati e i lavori richiesti, la cartella nasce da sola"))
+        self.azioni.addWidget(pulsante(T("Accettazione"), lambda: accettazione(ctx), "preventivo",
+                                       tip=T("Arriva un cliente: i suoi dati e i lavori richiesti, la cartella nasce da sola")))
         # dritti alla scheda dei lavori («Manutenzione auto» per l'officina), senza passare dalla cartella del cliente
         self.b_scheda = pulsante(_nome_scheda(ctx), lambda: scheda_di_un_cliente(ctx), "attrezzi",
-                                 tip="La scheda dei lavori: scegli il cliente e la sua vettura"
-                                 if _vetture(ctx.impostazioni) else "La scheda dei lavori di un cliente")
+                                 tip=T("La scheda dei lavori: scegli il cliente e la sua vettura")
+                                 if _vetture(ctx.impostazioni) else T("La scheda dei lavori di un cliente"))
         self.azioni.addWidget(self.b_scheda)
-        self.azioni.addWidget(pulsante("Nuovo cliente", lambda: nuova_cartella(ctx, cliente=True), "persona"))
-        self.azioni.addWidget(pulsante("Nuova cartella", lambda: nuova_cartella(ctx), "cartella", "accento", "#ffffff"))
+        self.azioni.addWidget(pulsante(T("Nuovo cliente"), lambda: nuova_cartella(ctx, cliente=True), "persona"))
+        self.azioni.addWidget(pulsante(T("Nuova cartella"), lambda: nuova_cartella(ctx), "cartella", "accento", "#ffffff"))
 
     def riempi(self):
         a = self.ctx.archivio
         # il settore si cambia dalle Impostazioni; un nome lungo scritto a mano spingerebbe fuori gli altri tasti
         nome = _nome_scheda(self.ctx)
-        self.b_scheda.setText(nome if len(nome) <= 24 else "Scheda lavori")
+        self.b_scheda.setText(nome if len(nome) <= 24 else T("Scheda lavori"))
         radice = a.cartelle_in(None)
         clienti = [c for c in radice if c.cliente]
         altre = [c for c in radice if not c.cliente]
         self.l_sotto.setText(quanti(len(a.cartelle), "cartella", "cartelle"))
         if not radice:
-            self.corpo.addWidget(StatoVuoto("cartella", "Nessuna cartella",
-                                            "Una cartella per ogni cliente, lavoro o argomento: dentro ci vanno note, "
-                                            "liste, documenti e altre cartelle."))
+            self.corpo.addWidget(StatoVuoto("cartella", T("Nessuna cartella"),
+                                            T("Una cartella per ogni cliente, lavoro o argomento: dentro ci vanno note, "
+                                            "liste, documenti e altre cartelle.")))
             return
         # su due colonne, come i clienti di tk-clienti
-        for titolo, elenco in (("Clienti", clienti), ("Altre cartelle" if clienti else "Cartelle", altre)):
+        for titolo, elenco in ((T("Clienti"), clienti), (T("Altre cartelle") if clienti else T("Cartelle"), altre)):
             if not elenco:
                 continue
             self.corpo.addWidget(titolo_sezione(titolo))
@@ -235,22 +235,22 @@ class PaginaCartella(Pagina):
         super().__init__(ctx, c.nome, indietro=True)
         self.cid = c.id
         self.setAcceptDrops(True)
-        agg = pulsante("Aggiungi", None, "piu", "accento", "#ffffff")
+        agg = pulsante(T("Aggiungi"), None, "piu", "accento", "#ffffff")
         agg.clicked.connect(self._menu_aggiungi)
         self.azioni.addWidget(agg)
         from tknote import coppia
-        self.b_preventivo = pulsante("Preventivo con tk-clienti", lambda: coppia.fai_preventivo(ctx, self.c), "doc", "",
-                                     tip="Apre tk-clienti con i dati di questo cliente")
+        self.b_preventivo = pulsante(T("Preventivo con tk-clienti"), lambda: coppia.fai_preventivo(ctx, self.c), "doc", "",
+                                     tip=T("Apre tk-clienti con i dati di questo cliente"))
         self.b_preventivo.setVisible(c.cliente)
         self.azioni.insertWidget(0, self.b_preventivo)
         from tknote.accettazione import archivio_mezzi, cliente_di, titolo_mezzi
         # le vetture del cliente anche dalle sue sottocartelle (es. «Manutenzione veicolo»)
         self.b_mezzi = pulsante(titolo_mezzi(ctx.impostazioni),
                                 lambda: archivio_mezzi(ctx, cliente_di(ctx.archivio, self.cid)), "attrezzi", "",
-                                tip="L'archivio del cliente: aggiungi, cambia o togli")
+                                tip=T("L'archivio del cliente: aggiungi, cambia o togli"))
         self.b_mezzi.setVisible(cliente_di(ctx.archivio, c.id) is not None)
         self.azioni.insertWidget(1, self.b_mezzi)
-        self.azioni.addWidget(mini("altro", "Modifica, sposta, elimina",
+        self.azioni.addWidget(mini("altro", T("Modifica, sposta, elimina"),
                                    lambda: azioni_cartella(ctx, self, self.c, None)))
 
     @property
@@ -264,19 +264,19 @@ class PaginaCartella(Pagina):
         ctx = self.ctx
         # il cliente anche da una sua sottocartella: lì si fa tutto come nella sua cartella
         cl = cliente_di(ctx.archivio, self.cid)
-        _menu(self, ([("preventivo", "Accettazione (dati del cliente e lavori richiesti)",
+        _menu(self, ([("preventivo", T("Accettazione (dati del cliente e lavori richiesti)"),
                        lambda: accettazione(ctx, cl, self.cid))] if cl is not None else []) + [
-            ("nota", "Nota", lambda: ctx.nuova_nota(False, self.cid)),
-            ("lista", "Lista", lambda: ctx.nuova_nota(True, self.cid)),
-            ("attrezzi", f"{_nome_scheda(ctx)} (righe, totale, PDF)", lambda: ctx.nuova_scheda(self.cid)),
-            ("spunta", "Conto da incassare (fattura e pagamenti)", lambda: ctx.nuova_nota(False, self.cid, conto=True)),
-            ("cartella", "Sottocartella", lambda: nuova_cartella(ctx, self.cid)),
-            ("tabella", "Nuovo foglio Excel da compilare", lambda: nuovo_foglio(ctx, self.cid)),
-            ("allegato", "Documento dal computer…", self._scegli_file),
+            ("nota", T("Nota"), lambda: ctx.nuova_nota(False, self.cid)),
+            ("lista", T("Lista"), lambda: ctx.nuova_nota(True, self.cid)),
+            ("attrezzi", T("{0} (righe, totale, PDF)", _nome_scheda(ctx)), lambda: ctx.nuova_scheda(self.cid)),
+            ("spunta", T("Conto da incassare (fattura e pagamenti)"), lambda: ctx.nuova_nota(False, self.cid, conto=True)),
+            ("cartella", T("Sottocartella"), lambda: nuova_cartella(ctx, self.cid)),
+            ("tabella", T("Nuovo foglio Excel da compilare"), lambda: nuovo_foglio(ctx, self.cid)),
+            ("allegato", T("Documento dal computer…"), self._scegli_file),
         ], None)
 
     def _scegli_file(self):
-        files, _ = QFileDialog.getOpenFileNames(self.ctx.finestra, "Aggiungi documenti")
+        files, _ = QFileDialog.getOpenFileNames(self.ctx.finestra, T("Aggiungi documenti"))
         if files:
             aggiungi_documenti(self.ctx, self.cid, files)
 
@@ -301,34 +301,34 @@ class PaginaCartella(Pagina):
         from tknote.accettazione import cliente_di
         self.b_mezzi.setVisible(cliente_di(a, c.id) is not None)
         percorso = a.percorso(c.padre)
-        self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
+        self.l_sotto.setText(" › ".join([T("Cartelle")] + [x.nome for x in percorso]))
         if c.cliente and (c.telefono or c.email or c.indirizzo):
             self.corpo.addWidget(self._contatti(c))
         sotto = a.cartelle_in(self.cid)
         doc = a.documenti_in(self.cid)
         note = dati.ordina(a.note_in(self.cid), self.ctx.impostazioni.value("ordine", "modifica"))
         if not (sotto or doc or note):
-            self.corpo.addWidget(StatoVuoto("cartella", "Cartella vuota",
-                                            "Premi «Aggiungi» per metterci note, liste, sottocartelle e documenti. "
-                                            "Puoi anche trascinare qui i file dal computer."))
+            self.corpo.addWidget(StatoVuoto("cartella", T("Cartella vuota"),
+                                            T("Premi «Aggiungi» per metterci note, liste, sottocartelle e documenti. "
+                                            "Puoi anche trascinare qui i file dal computer.")))
             return
         if sotto:
-            self.corpo.addWidget(titolo_sezione("Cartelle"))
+            self.corpo.addWidget(titolo_sezione(T("Cartelle")))
             for s in sotto:
                 self.corpo.addWidget(CardCartella(self.ctx, s))
         if doc:
             # più foto o documenti insieme: per email come allegati, oppure copiati da incollare
             from tknote.invia import invia_documenti
             r = QHBoxLayout()
-            r.addWidget(titolo_sezione("Documenti"), 1)
-            r.addWidget(pulsante("Invia o copia", lambda _=False, x=doc: invia_documenti(self.ctx, x, self.c.nome),
-                                 "condividi", tip="Scegli i documenti e mandali tutti insieme per email"),
+            r.addWidget(titolo_sezione(T("Documenti")), 1)
+            r.addWidget(pulsante(T("Invia o copia"), lambda _=False, x=doc: invia_documenti(self.ctx, x, self.c.nome),
+                                 "condividi", tip=T("Scegli i documenti e mandali tutti insieme per email")),
                         0, Qt.AlignmentFlag.AlignBottom)
             self.corpo.addLayout(r)
             for d in doc:
                 self.corpo.addWidget(RigaDocumento(self.ctx, d))
         if note:
-            self.corpo.addWidget(titolo_sezione("Note"))
+            self.corpo.addWidget(titolo_sezione(T("Note")))
             self.corpo.addWidget(ElencoNote(self.ctx, note, _vista_griglia(self.ctx), mostra_cartella=False))
 
     def _contatti(self, c):
@@ -353,21 +353,21 @@ class PaginaCartella(Pagina):
             t.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             t.setStyleSheet("font-size:14px; font-weight:700;")
             r.addWidget(t, 1)
-            r.addWidget(mini("copia", "Copia", lambda _=False, x=testo: (copia_testo(x), self.ctx.avvisa("Copiato")),
+            r.addWidget(mini("copia", T("Copia"), lambda _=False, x=testo: (copia_testo(x), self.ctx.avvisa(T("Copiato"))),
                              stile="trasp"))
             if icona == "telefono":
                 from tknote.coppia import contatta
-                r.addWidget(mini("esterno", "Chiama, WhatsApp o SMS", lambda _=False: contatta(self.ctx, c.telefono),
+                r.addWidget(mini("esterno", T("Chiama, WhatsApp o SMS"), lambda _=False: contatta(self.ctx, c.telefono),
                                  stile="trasp"))
             else:
-                r.addWidget(mini("esterno", {"posta": "Scrivi", "mappa": "Apri la mappa"}[icona],
+                r.addWidget(mini("esterno", {"posta": T("Scrivi"), "mappa": T("Apri la mappa")}[icona],
                                  lambda _=False, u=url: apri_url(u), stile="trasp"))
             v.addLayout(r)
         # tutta l'intestazione insieme (nome, indirizzo con la posizione, telefono, email): per mandare una squadra
         from tknote.invia import condividi_cliente
         r = QHBoxLayout()
         r.setContentsMargins(0, 6, 0, 2)
-        r.addWidget(pulsante("Condividi i dati del cliente", lambda _=False: condividi_cliente(self.ctx, self.c),
+        r.addWidget(pulsante(T("Condividi i dati del cliente"), lambda _=False: condividi_cliente(self.ctx, self.c),
                              "condividi"))
         r.addStretch(1)
         v.addLayout(r)
@@ -383,8 +383,8 @@ class PaginaCalendario(Pagina):
         self.cal.setCurrentPage(oggi.year(), oggi.month())
 
     def __init__(self, ctx):
-        super().__init__(ctx, "Calendario", scorre=False)
-        self.l_sotto.setText("I promemoria delle note e le scadenze dei conti, giorno per giorno")
+        super().__init__(ctx, T("Calendario"), scorre=False)
+        self.l_sotto.setText(T("I promemoria delle note e le scadenze dei conti, giorno per giorno"))
         riga = QHBoxLayout()
         riga.setSpacing(16)
         sinistra = QFrame(objectName="cardfissa")
@@ -398,7 +398,7 @@ class PaginaCalendario(Pagina):
         self.cal.currentPageChanged.connect(lambda *_: self._segna_giorni())
         sv.addWidget(self.cal)
         # torna al giorno di oggi (il calendario riparte da oggi anche a ogni apertura della sezione)
-        self.b_oggi = pulsante("Oggi", self.vai_a_oggi, "calendario")
+        self.b_oggi = pulsante(T("Oggi"), self.vai_a_oggi, "calendario")
         sv.addWidget(self.b_oggi, 0, Qt.AlignmentFlag.AlignHCenter)
         sv.addStretch(1)
         sinistra.setMinimumWidth(self.cal.minimumWidth() + 22)  # mai tagliato: si stringe l'elenco a destra
@@ -411,7 +411,7 @@ class PaginaCalendario(Pagina):
         self.l_giorno.setStyleSheet("font-size:16px; font-weight:800;")
         self.l_giorno.setWordWrap(True)
         testa.addWidget(self.l_giorno)
-        testa.addWidget(pulsante("Promemoria per questo giorno", self._nuova, "sveglia"), 0,
+        testa.addWidget(pulsante(T("Promemoria per questo giorno"), self._nuova, "sveglia"), 0,
                         Qt.AlignmentFlag.AlignLeft)
         destra.addLayout(testa)
         from PySide6.QtWidgets import QScrollArea
@@ -448,9 +448,9 @@ class PaginaCalendario(Pagina):
         note += sorted((n for n in self.ctx.archivio.note if dati.cade_il(n, g) and n not in note),
                        key=lambda n: datetime.fromtimestamp(n.promemoria / 1000).time())
         if not note:
-            self.elenco.addWidget(StatoVuoto("calendario", "Niente in programma",
-                                             "Aggiungi un promemoria a una nota, o premi «Promemoria per questo "
-                                             "giorno»."))
+            self.elenco.addWidget(StatoVuoto("calendario", T("Niente in programma"),
+                                             T("Aggiungi un promemoria a una nota, o premi «Promemoria per questo "
+                                             "giorno».")))
         for n in note:
             self.elenco.addWidget(CardNota(self.ctx, n))
         self.elenco.addStretch(1)
@@ -466,9 +466,9 @@ class PaginaCalendario(Pagina):
 
 class PaginaCerca(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Cerca")
+        super().__init__(ctx, T("Cerca"))
         self.campo = QLineEdit()
-        self.campo.setPlaceholderText("Cerca in note, liste, cartelle, clienti e documenti…")
+        self.campo.setPlaceholderText(T("Cerca in note, liste, cartelle, clienti e documenti…"))
         self.campo.setClearButtonEnabled(True)
         self.campo.setMinimumHeight(44)
         self.campo.addAction(ic("cerca", "#64748b", 18), QLineEdit.ActionPosition.LeadingPosition)
@@ -486,8 +486,8 @@ class PaginaCerca(Pagina):
         a = self.ctx.archivio
         if not q:
             self.l_sotto.setText("")
-            self.corpo.addWidget(StatoVuoto("cerca", "Cosa cerchi?",
-                                            "Scrivi una parola, un nome, un numero di telefono o un indirizzo."))
+            self.corpo.addWidget(StatoVuoto("cerca", T("Cosa cerchi?"),
+                                            T("Scrivi una parola, un nome, un numero di telefono o un indirizzo.")))
             return
         parole = q.split()
 
@@ -500,20 +500,20 @@ class PaginaCerca(Pagina):
                             if trova(n.titolo, "" if n.protetta else n.come_testo, "" if n.protetta else n.testo_mostrato)], "modifica")
         doc = sorted((d for d in a.documenti if trova(d.nome)), key=lambda d: d.nome.lower())
         tot = len(cartelle) + len(note) + len(doc)
-        self.l_sotto.setText("Nessun risultato" if not tot else quanti(tot, "risultato", "risultati"))
+        self.l_sotto.setText(T("Nessun risultato") if not tot else quanti(tot, "risultato", "risultati"))
         if not tot:
-            self.corpo.addWidget(StatoVuoto("cerca", "Nessun risultato", f"Niente contiene «{q}»."))
+            self.corpo.addWidget(StatoVuoto("cerca", T("Nessun risultato"), T("Niente contiene «{0}».", q)))
             return
         if cartelle:
-            self.corpo.addWidget(titolo_sezione("Cartelle e clienti"))
+            self.corpo.addWidget(titolo_sezione(T("Cartelle e clienti")))
             for c in cartelle:
                 self.corpo.addWidget(CardCartella(self.ctx, c))
         if doc:
-            self.corpo.addWidget(titolo_sezione("Documenti"))
+            self.corpo.addWidget(titolo_sezione(T("Documenti")))
             for d in doc:
                 self.corpo.addWidget(RigaDocumento(self.ctx, d))
         if note:
-            self.corpo.addWidget(titolo_sezione("Note"))
+            self.corpo.addWidget(titolo_sezione(T("Note")))
             self.corpo.addWidget(ElencoNote(self.ctx, note, False))
 
 
@@ -521,40 +521,40 @@ class PaginaCerca(Pagina):
 
 class PaginaArchivio(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Archivio")
+        super().__init__(ctx, T("Archivio"))
 
     def riempi(self):
         note = dati.ordina(self.ctx.archivio.archiviate, self.ctx.impostazioni.value("ordine", "modifica"))
-        self.l_sotto.setText("Note messe da parte" if not note else quanti(len(note), "nota", "note"))
+        self.l_sotto.setText(T("Note messe da parte") if not note else quanti(len(note), "nota", "note"))
         if not note:
-            self.corpo.addWidget(StatoVuoto("archivio", "Archivio vuoto", "Qui trovi le note che archivi."))
+            self.corpo.addWidget(StatoVuoto("archivio", T("Archivio vuoto"), T("Qui trovi le note che archivi.")))
             return
         self.corpo.addWidget(ElencoNote(self.ctx, note, _vista_griglia(self.ctx)))
 
 
 class PaginaCestino(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Cestino")
-        self.b_svuota = pulsante("Svuota", self._svuota, "cestino", colore_icona="#dc2626")
+        super().__init__(ctx, T("Cestino"))
+        self.b_svuota = pulsante(T("Svuota"), self._svuota, "cestino", colore_icona="#dc2626")
         self.azioni.addWidget(self.b_svuota)
 
     def _svuota(self):
         a = self.ctx.archivio
         if any(isinstance(o, Nota) and o.protetta for o in a.cestino) and \
-                not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, "Note protette"):
+                not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, T("Note protette")):
             return
-        if conferma(self.ctx.finestra, "Svuotare il cestino?", "Quello che c'è nel cestino non si potrà più "
-                                                               "recuperare.", "Svuota", "cestino"):
+        if conferma(self.ctx.finestra, T("Svuotare il cestino?"), T("Quello che c'è nel cestino non si potrà più "
+                                                               "recuperare."), T("Svuota"), "cestino"):
             a.svuota_cestino()
 
     def riempi(self):
         a = self.ctx.archivio
         tutto = a.cestino
         self.b_svuota.setVisible(bool(tutto))
-        self.l_sotto.setText("Recupera quello che hai eliminato" if not tutto else quanti(len(tutto), "elemento",
+        self.l_sotto.setText(T("Recupera quello che hai eliminato") if not tutto else quanti(len(tutto), "elemento",
                                                                                          "elementi"))
         if not tutto:
-            self.corpo.addWidget(StatoVuoto("cestino", "Cestino vuoto", "Qui trovi quello che elimini."))
+            self.corpo.addWidget(StatoVuoto("cestino", T("Cestino vuoto"), T("Qui trovi quello che elimini.")))
             return
         for o in tutto:
             self.corpo.addWidget(self._riga(o))
@@ -578,25 +578,25 @@ class PaginaCestino(Pagina):
         l.setObjectName("nome")
         l.setTextFormat(Qt.TextFormat.PlainText)
         col.addWidget(l)
-        col.addWidget(etichetta(f"Eliminato: {dati.data_breve(dati.quando_cestinato(o))}", "piccolo"))
+        col.addWidget(etichetta(T("Eliminato: {0}", dati.data_breve(dati.quando_cestinato(o))), "piccolo"))
         h.addLayout(col, 1)
-        h.addWidget(pulsante("Ripristina", lambda _=False, x=o: self._ripristina(x), "ripristina"))
-        h.addWidget(mini("cestino", "Elimina per sempre", lambda _=False, x=o: self._elimina(x), "#dc2626"))
+        h.addWidget(pulsante(T("Ripristina"), lambda _=False, x=o: self._ripristina(x), "ripristina"))
+        h.addWidget(mini("cestino", T("Elimina per sempre"), lambda _=False, x=o: self._elimina(x), "#dc2626"))
         return f
 
     def _ripristina(self, o):
         if not self.ctx.archivio.ripristina(o):
-            avviso(self.ctx.finestra, "Prima ripristina la cartella che conteneva questo documento.")
+            avviso(self.ctx.finestra, T("Prima ripristina la cartella che conteneva questo documento."))
         else:
-            self.ctx.avvisa("Ripristinato")
+            self.ctx.avvisa(T("Ripristinato"))
 
     def _elimina(self, o):
         if isinstance(o, Nota) and o.protetta and not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza):
             return
         nome = o.nome if not isinstance(o, Nota) else o.nome_visibile
-        testo = (f"«{nome}» e tutto quello che contiene non si potranno più recuperare." if isinstance(o, Cartella)
-                 else f"«{nome}» non si potrà più recuperare.")
-        if conferma(self.ctx.finestra, "Eliminare per sempre?", testo, "Elimina", "cestino"):
+        testo = (T("«{0}» e tutto quello che contiene non si potranno più recuperare.", nome) if isinstance(o, Cartella)
+                 else T("«{0}» non si potrà più recuperare.", nome))
+        if conferma(self.ctx.finestra, T("Eliminare per sempre?"), testo, T("Elimina"), "cestino"):
             self.ctx.archivio.elimina(o)
 
 
@@ -605,13 +605,13 @@ class PaginaCestino(Pagina):
 def _nome_scheda(ctx):
     from tknote.scheda_ui import modello_scelto
     m = modello_scelto(ctx.impostazioni)
-    return m.nome_scheda if m else "Scheda lavori"
+    return mostra(m.nome_scheda) if m else T("Scheda lavori")
 
 
 class PaginaImpostazioni(Pagina):
     def __init__(self, ctx):
-        super().__init__(ctx, "Impostazioni")
-        self.l_sotto.setText("Sincronizzazione, PIN e copie di sicurezza")
+        super().__init__(ctx, T("Impostazioni"))
+        self.l_sotto.setText(T("Sincronizzazione, PIN e copie di sicurezza"))
         ctx.regista.cambiato.connect(self._regista_cambiato)
 
     def _regista_cambiato(self):
@@ -657,32 +657,32 @@ class PaginaImpostazioni(Pagina):
         # Google Drive (uguale a tk-clienti)
         v = self._card(sx, "Google Drive", "nuvola")
         if not reg.attiva:
-            v.addWidget(descrizione("Le tue note uguali su tutti i computer e i telefoni, e al sicuro se cambi computer. "
-                                    "Si sincronizzano da sole."))
-            v.addWidget(pulsante("Collega Google Drive", self._collega, "nuvola", "accento", "#ffffff"))
+            v.addWidget(descrizione(T("Le tue note uguali su tutti i computer e i telefoni, e al sicuro se cambi computer. "
+                                    "Si sincronizzano da sole.")))
+            v.addWidget(pulsante(T("Collega Google Drive"), self._collega, "nuvola", "accento", "#ffffff"))
         else:
-            v.addWidget(descrizione("Note, liste, cartelle e documenti si sincronizzano da soli."))
+            v.addWidget(descrizione(T("Note, liste, cartelle e documenti si sincronizzano da soli.")))
             if imp.value("drive_account", ""):
-                v.addWidget(info_riga("Account", imp.value("drive_account")))
+                v.addWidget(info_riga(T("Account"), imp.value("drive_account")))
             from tknote import cartella_drive
-            v.addWidget(info_riga("Cartella", cartella_drive.nome_cartella(imp)))
-            v.addWidget(info_riga("Stato", "Sto sincronizzando…" if reg.in_corso else (reg.esito or "—")))
+            v.addWidget(info_riga(T("Cartella"), cartella_drive.nome_cartella(imp)))
+            v.addWidget(info_riga(T("Stato"), T("Sto sincronizzando…") if reg.in_corso else (reg.esito or "—")))
             ultima = int(imp.value("ultima_sync", 0) or 0)
-            v.addWidget(info_riga("Ultima volta", nuvola.data_ora_coppia(ultima) if ultima else "—"))
+            v.addWidget(info_riga(T("Ultima volta"), nuvola.data_ora_coppia(ultima) if ultima else "—"))
             altri, ultimo = int(imp.value("altri", -1)), int(imp.value("ultimo_altri", 0) or 0)
-            v.addWidget(info_riga("Altri dispositivi", "—" if altri < 0 else
+            v.addWidget(info_riga(T("Altri dispositivi"), "—" if altri < 0 else
                                   T("nessuno: collega gli altri con la stessa email") if altri == 0 else
                                   T("{0}, ultimo invio {1}", altri, nuvola.data_ora_coppia(ultimo)) if ultimo else f"{altri}"))
             if reg.esito in RICOLLEGA:
-                v.addWidget(pulsante("Ricollega Google Drive", self._collega, "esci", "accento", "#ffffff"))
+                v.addWidget(pulsante(T("Ricollega Google Drive"), self._collega, "esci", "accento", "#ffffff"))
             b = QHBoxLayout()
             b.setSpacing(8)
-            b.addWidget(pulsante("Sincronizza adesso", reg.subito, "aggiorna", "accento", "#ffffff",
-                                 "Sincronizza adesso (F5)"))
-            b.addWidget(pulsante("Scollega", self._scollega, "chiudi", ""))
+            b.addWidget(pulsante(T("Sincronizza adesso"), reg.subito, "aggiorna", "accento", "#ffffff",
+                                 T("Sincronizza adesso (F5)")))
+            b.addWidget(pulsante(T("Scollega"), self._scollega, "chiudi", ""))
             v.addLayout(b)
-            v.addWidget(pulsante("Scegli la cartella", lambda: cartella_drive.scegli_cartella(ctx.finestra), "cartella", ""))
-            v.addWidget(pulsante("Scollega e cancella i dati su Google Drive", lambda: self._scollega(True), "cestino",
+            v.addWidget(pulsante(T("Scegli la cartella"), lambda: cartella_drive.scegli_cartella(ctx.finestra), "cartella", ""))
+            v.addWidget(pulsante(T("Scollega e cancella i dati su Google Drive"), lambda: self._scollega(True), "cestino",
                                  "", ROSSO))
             if reg.in_corso:
                 for x in v.parentWidget().findChildren(QWidget):
@@ -692,62 +692,62 @@ class PaginaImpostazioni(Pagina):
         from tknote.coppia import card_in_coppia
         sx.addWidget(card_in_coppia(ctx))
         # Le tue note
-        v = self._card(sx, "Le tue note", "griglia")
+        v = self._card(sx, T("Le tue note"), "griglia")
         vista = QComboBox()
-        vista.addItem("In righe", "righe")
-        vista.addItem("In griglia", "griglia")
+        vista.addItem(T("In righe"), "righe")
+        vista.addItem(T("In griglia"), "griglia")
         vista.setCurrentIndex(1 if imp.value("vista", "righe") == "griglia" else 0)
         vista.currentIndexChanged.connect(lambda: (imp.setValue("vista", vista.currentData()), ctx.aggiorna_tutto()))
-        self._voce(v, "griglia", "Come mostrare le note", None, destra=vista)
+        self._voce(v, "griglia", T("Come mostrare le note"), None, destra=vista)
         colore = QComboBox()
         for i, (nome, _, striscia) in enumerate(COLORI_NOTA):
             colore.addItem(_pallino(striscia), nome, i)
         colore.setCurrentIndex(int(imp.value("colore_nuove", 2)))
         colore.currentIndexChanged.connect(lambda: imp.setValue("colore_nuove", colore.currentData()))
-        self._voce(v, "colore", "Colore delle note nuove", None, destra=colore)
+        self._voce(v, "colore", T("Colore delle note nuove"), None, destra=colore)
         # Lingua (cambia alla prossima apertura)
         from tknote import lingua
-        v = self._card(sx, "Lingua", "sito")
+        v = self._card(sx, T("Lingua"), "sito")
         scelta_lingua = QComboBox()
         for codice, nome in (("auto", T("Automatica")),) + lingua.LINGUE:
             scelta_lingua.addItem(nome, codice)
         scelta_lingua.setCurrentIndex(max(0, scelta_lingua.findData(lingua.scelta())))
         scelta_lingua.currentIndexChanged.connect(lambda: self._lingua(scelta_lingua.currentData()))
-        self._voce(v, "sito", "Lingua di tk-note", "Automatica = la stessa del computer", destra=scelta_lingua)
+        self._voce(v, "sito", T("Lingua di tk-note"), T("Automatica = la stessa del computer"), destra=scelta_lingua)
         # Schede lavori
         from tknote.scheda import MODELLI_PRONTI, Modello
         from tknote.scheda_ui import modello_scelto
-        v = self._card(dx, "Schede lavori", "attrezzi", "Le schede dei lavori con i campi del tuo settore, da stampare "
-                                                         "o mandare in PDF.")
+        v = self._card(dx, T("Schede lavori"), "attrezzi", T("Le schede dei lavori con i campi del tuo settore, da stampare "
+                                                         "o mandare in PDF."))
         m = modello_scelto(imp)
         self._voce(v, "attrezzi", T("Settore: {0}", mostra(m.settore) if m else T("da scegliere")),
-                   "I campi già pronti per le schede nuove", self._settore)
+                   T("I campi già pronti per le schede nuove"), self._settore)
         from tknote.accettazione import la_tua_attivita
         from tknote.campi_cliente import leggi_intestazione
-        nome_att = leggi_intestazione(imp).get("ragioneSociale") or "Intestazione delle stampe da compilare"
-        self._voce(v, "valigetta", "La tua attività", nome_att, lambda: la_tua_attivita(self.ctx) and self.aggiorna())
-        self._voce(v, "modifica", "Campi del settore", " · ".join(mostra(x) for x in [m.nome_scheda] + m.campi) if m else None,
+        nome_att = leggi_intestazione(imp).get("ragioneSociale") or T("Intestazione delle stampe da compilare")
+        self._voce(v, "valigetta", T("La tua attività"), nome_att, lambda: la_tua_attivita(self.ctx) and self.aggiorna())
+        self._voce(v, "modifica", T("Campi del settore"), " · ".join(mostra(x) for x in [m.nome_scheda] + m.campi) if m else None,
                    self._campi_settore)
         if m and any(x.id == m.id for x in Modello.leggi(imp.value("modelli_personali", "[]"))):
             pronto = any(p.id == m.id for p in MODELLI_PRONTI)
-            self._voce(v, "ripristina", "Rimetti i campi di serie" if pronto else "Elimina questo settore", None,
+            self._voce(v, "ripristina", T("Rimetti i campi di serie") if pronto else T("Elimina questo settore"), None,
                        self._togli_settore, colore="#64748b")
         # Sicurezza
-        v = self._card(dx, "Sicurezza", "lucchetto", "Un PIN protegge le note che scegli tu.")
-        self._voce(v, "pin", "Cambia PIN" if sic.ha_pin else "Imposta un PIN", "Serve per proteggere le note",
+        v = self._card(dx, T("Sicurezza"), "lucchetto", T("Un PIN protegge le note che scegli tu."))
+        self._voce(v, "pin", T("Cambia PIN") if sic.ha_pin else T("Imposta un PIN"), T("Serve per proteggere le note"),
                    self._imposta_pin)
         if sic.ha_pin:
             casella = QCheckBox()
             casella.setChecked(bool(imp.value("pin_apertura", False)))
             casella.toggled.connect(self._pin_apertura)
-            self._voce(v, "lucchetto", "Chiedi il PIN all'apertura di tk-note", None, destra=casella)
-            self._voce(v, "lucchetto-aperto", "Togli il PIN", None, self._togli_pin, colore="#64748b")
+            self._voce(v, "lucchetto", T("Chiedi il PIN all'apertura di tk-note"), None, destra=casella)
+            self._voce(v, "lucchetto-aperto", T("Togli il PIN"), None, self._togli_pin, colore="#64748b")
         # Copia di sicurezza
-        v = self._card(dx, "Copia di sicurezza", "salva")
-        self._voce(v, "salva", "Crea una copia", "Un file con tutto: note, cartelle e documenti. Chi ha il file può "
-                                                 "leggerlo, anche le note protette.", self._copia)
-        self._voce(v, "ripristina", "Rimetti una copia", "Sostituisce quello che c'è su questo computer con una copia "
-                                                         "fatta qui o sul telefono.", self._ripristina)
+        v = self._card(dx, T("Copia di sicurezza"), "salva")
+        self._voce(v, "salva", T("Crea una copia"), T("Un file con tutto: note, cartelle e documenti. Chi ha il file può "
+                                                 "leggerlo, anche le note protette."), self._copia)
+        self._voce(v, "ripristina", T("Rimetti una copia"), T("Sostituisce quello che c'è su questo computer con una copia "
+                                                         "fatta qui o sul telefono."), self._ripristina)
 
     # ── azioni ──
     def _lingua(self, codice):
@@ -777,8 +777,8 @@ class PaginaImpostazioni(Pagina):
         imp = self.ctx.impostazioni
         m = modello_scelto(imp)
         pronto = any(p.id == m.id for p in MODELLI_PRONTI)
-        if not conferma(self.ctx.finestra, "Rimettere i campi di serie?" if pronto else "Eliminare questo settore?",
-                        "Le schede già fatte restano come sono.", "Rimetti" if pronto else "Elimina"):
+        if not conferma(self.ctx.finestra, T("Rimettere i campi di serie?") if pronto else T("Eliminare questo settore?"),
+                        T("Le schede già fatte restano come sono."), T("Rimetti") if pronto else T("Elimina")):
             return
         togli_modello(imp, m.id)
         if not pronto:
@@ -787,14 +787,14 @@ class PaginaImpostazioni(Pagina):
 
     def _imposta_pin(self):
         sic = self.ctx.sicurezza
-        if sic.ha_pin and not chiedi_pin(self.ctx.finestra, sic, "Cambia PIN"):
+        if sic.ha_pin and not chiedi_pin(self.ctx.finestra, sic, T("Cambia PIN")):
             return
         if imposta_pin(self.ctx.finestra, sic):
-            self.ctx.avvisa("PIN salvato")
+            self.ctx.avvisa(T("PIN salvato"))
             self.aggiorna()
 
     def _pin_apertura(self, si):
-        if not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, "Scrivi il PIN"):
+        if not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, T("Scrivi il PIN")):
             self.aggiorna()
             return
         self.ctx.impostazioni.setValue("pin_apertura", si)
@@ -802,9 +802,9 @@ class PaginaImpostazioni(Pagina):
     def _togli_pin(self):
         a = self.ctx.archivio
         if any(n.protetta for n in a.tutte_note):
-            avviso(self.ctx.finestra, "Prima togli la protezione alle note protette.")
+            avviso(self.ctx.finestra, T("Prima togli la protezione alle note protette."))
             return
-        if not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, "Togli il PIN"):
+        if not chiedi_pin(self.ctx.finestra, self.ctx.sicurezza, T("Togli il PIN")):
             return
         self.ctx.sicurezza.rimuovi()
         self.ctx.impostazioni.setValue("pin_apertura", False)
@@ -812,42 +812,42 @@ class PaginaImpostazioni(Pagina):
 
     def _copia(self):
         sic = self.ctx.sicurezza
-        if sic.ha_pin and not chiedi_pin(self.ctx.finestra, sic, "Copia di sicurezza"):
+        if sic.ha_pin and not chiedi_pin(self.ctx.finestra, sic, T("Copia di sicurezza")):
             return
         d = datetime.now()
         nome = f"tk-note-{d.year}-{d.month:02d}-{d.day:02d}.zip"
-        dest, _ = QFileDialog.getSaveFileName(self.ctx.finestra, "Crea una copia",
-                                              os.path.join(os.path.expanduser("~"), nome), "Copia di tk-note (*.zip)")
+        dest, _ = QFileDialog.getSaveFileName(self.ctx.finestra, T("Crea una copia"),
+                                              os.path.join(os.path.expanduser("~"), nome), T("Copia di tk-note (*.zip)"))
         if not dest:
             return
         try:
             self.ctx.archivio.crea_copia(dest)
-            self.ctx.avvisa("Copia creata")
+            self.ctx.avvisa(T("Copia creata"))
         except Exception:
-            avviso(self.ctx.finestra, "Copia non riuscita: controlla che la cartella scelta si possa scrivere.")
+            avviso(self.ctx.finestra, T("Copia non riuscita: controlla che la cartella scelta si possa scrivere."))
 
     def _ripristina(self):
         ctx = self.ctx
-        if ctx.sicurezza.ha_pin and not chiedi_pin(ctx.finestra, ctx.sicurezza, "Rimetti una copia"):
+        if ctx.sicurezza.ha_pin and not chiedi_pin(ctx.finestra, ctx.sicurezza, T("Rimetti una copia")):
             return
-        f, _ = QFileDialog.getOpenFileName(ctx.finestra, "Rimetti una copia", os.path.expanduser("~"),
-                                           "Copia di tk-note (*.zip)")
+        f, _ = QFileDialog.getOpenFileName(ctx.finestra, T("Rimetti una copia"), os.path.expanduser("~"),
+                                           T("Copia di tk-note (*.zip)"))
         if not f:
             return
-        if not conferma(ctx.finestra, "Rimettere questa copia?",
-                        f"Tutte le note, le cartelle e i documenti di questo computer vengono sostituiti da quelli di "
-                        f"«{os.path.basename(f)}». Non si può annullare.", "Sostituisci"):
+        if not conferma(ctx.finestra, T("Rimettere questa copia?"),
+                        T("Tutte le note, le cartelle e i documenti di questo computer vengono sostituiti da "
+                          "quelli di «{0}». Non si può annullare.", os.path.basename(f)), T("Sostituisci")):
             return
         if ctx.regista.in_corso:
-            avviso(ctx.finestra, "Sto sincronizzando: riprova fra poco.")
+            avviso(ctx.finestra, T("Sto sincronizzando: riprova fra poco."))
             return
         try:
             ctx.archivio.ripristina_copia(f)
-            ctx.avvisa("Copia rimessa")
+            ctx.avvisa(T("Copia rimessa"))
         except ValueError as e:
-            avviso(ctx.finestra, str(e) or "Non sono riuscito a rimettere la copia.")
+            avviso(ctx.finestra, str(e) or T("Non sono riuscito a rimettere la copia."))
         except Exception:
-            avviso(ctx.finestra, "Non sono riuscito a rimettere la copia.")
+            avviso(ctx.finestra, T("Non sono riuscito a rimettere la copia."))
 
     def _collega(self):
         self.ctx.finestra.collega_drive()

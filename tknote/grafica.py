@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCalendarWidget, QDialog, QFrame, QGraphicsDropSh
                                QPushButton, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from . import ACCENTO, ACCENTO_2, ACCENTO_CHIARO, ACCENTO_SCURO, ACCENTO_TENUE, APP_NAME
+from tknote.lingua import T
 
 NAVY = "#0f172a"
 NAVY_2 = "#1e293b"
@@ -23,9 +24,9 @@ ROSSO = "#dc2626"
 
 # colori delle note: fondo, striscia (uguali all'app per telefono)
 COLORI_NOTA = [
-    ("Rosso", "#fee2e2", "#dc2626"), ("Arancione", "#ffedd5", "#ea580c"), ("Giallo", "#fef9c3", "#eab308"),
-    ("Verde", "#dcfce7", "#16a34a"), ("Azzurro", "#cffafe", "#0891b2"), ("Blu", "#dbeafe", "#2563eb"),
-    ("Viola", "#f3e8ff", "#9333ea"), ("Grigio", "#e2e8f0", "#475569"), ("Bianco", "#ffffff", "#94a3b8"),
+    (T("Rosso"), "#fee2e2", "#dc2626"), (T("Arancione"), "#ffedd5", "#ea580c"), (T("Giallo"), "#fef9c3", "#eab308"),
+    (T("Verde"), "#dcfce7", "#16a34a"), (T("Azzurro"), "#cffafe", "#0891b2"), (T("Blu"), "#dbeafe", "#2563eb"),
+    (T("Viola"), "#f3e8ff", "#9333ea"), (T("Grigio"), "#e2e8f0", "#475569"), (T("Bianco"), "#ffffff", "#94a3b8"),
 ]
 
 
@@ -625,8 +626,8 @@ def avviso(parent, testo, titolo=APP_NAME, tipo="info"):
     scelta(parent, titolo, testo, [("OK", "accento")], tipo)
 
 
-def conferma(parent, titolo, testo, si="Elimina", tipo="domanda"):
-    return scelta(parent, titolo, testo, [("Annulla", "ghost"), (si, "accento")], tipo) == 1
+def conferma(parent, titolo, testo, si=T("Elimina"), tipo="domanda"):
+    return scelta(parent, titolo, testo, [(T("Annulla"), "ghost"), (si, "accento")], tipo) == 1
 
 
 def chiedi_testo(parent, titolo, iniziale="", etichetta_campo="", password=False, sotto=""):
@@ -646,7 +647,7 @@ def chiedi_testo(parent, titolo, iniziale="", etichetta_campo="", password=False
         esito["v"] = campo.text().strip()
         d.accept()
     campo.returnPressed.connect(ok)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("OK", "accento", ok)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), ("OK", "accento", ok)])
     d.exec()
     return esito["v"]
 
@@ -664,7 +665,7 @@ def scegli(parent, titolo, voci, attuale=None):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.clicked.connect(lambda _=False, v=valore: (esito.__setitem__("v", v), d.accept()))
         d.corpo.addWidget(b)
-    d.pulsanti([("Annulla", "ghost", d.reject)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject)])
     d.exec()
     return esito["v"]
 
@@ -744,7 +745,7 @@ class CalendarioTk(QCalendarWidget):
             if b is not None:
                 b.setIcon(ic(icona, NAVY, 18))
                 b.setIconSize(QSize(18, 18))
-                b.setToolTip("Mese prima" if icona == "indietro" else "Mese dopo")
+                b.setToolTip(T("Mese prima") if icona == "indietro" else T("Mese dopo"))
         self.setStyleSheet(
             "QCalendarWidget { background:#fff; border-radius:14px; }"
             " QCalendarWidget QWidget#qt_calendar_navigationbar { background:#fff; }"
@@ -910,7 +911,7 @@ class Pagina(QWidget):
         self.testa = QHBoxLayout()
         self.testa.setSpacing(10)
         if indietro:
-            self.testa.addWidget(mini("indietro", "Indietro (Esc)", ctx.indietro))
+            self.testa.addWidget(mini("indietro", T("Indietro (Esc)"), ctx.indietro))
         col = QVBoxLayout()
         col.setSpacing(0)
         self.l_titolo = etichetta(titolo, "titolopagina")
@@ -978,7 +979,7 @@ def stato_coppia(accoppiate):
     i.setPixmap(ic("spunta" if accoppiate else "collega", colore, 22).pixmap(22, 22))
     i.setStyleSheet("background:transparent;")
     h.addWidget(i)
-    t = QLabel("Accoppiate" if accoppiate else "Non ancora accoppiate")
+    t = QLabel(T("Accoppiate") if accoppiate else T("Non ancora accoppiate"))
     t.setStyleSheet(f"background:transparent; color:{colore}; font-size:15px; font-weight:800;")
     h.addWidget(t, 1)
     return w

@@ -74,12 +74,12 @@ def _campo_pin(segnaposto):
     return c
 
 
-def chiedi_pin(parent, sicurezza, titolo="Nota protetta"):
+def chiedi_pin(parent, sicurezza, titolo=T("Nota protetta")):
     """Vero se l'utente scrive il PIN giusto."""
     if not sicurezza.ha_pin:
         return True
     d = TkDialog(parent, 380)
-    d.testa(None, titolo, "Scrivi il PIN")
+    d.testa(None, titolo, T("Scrivi il PIN"))
     campo = _campo_pin("PIN")
     d.corpo.addWidget(campo)
     errore = etichetta("", "errore")
@@ -91,11 +91,11 @@ def chiedi_pin(parent, sicurezza, titolo="Nota protetta"):
             esito["ok"] = True
             d.accept()
         else:
-            errore.setText("PIN sbagliato, riprova.")
+            errore.setText(T("PIN sbagliato, riprova."))
             campo.selectAll()
             campo.setFocus()
     campo.returnPressed.connect(prova)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Apri", "accento", prova)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Apri"), "accento", prova)])
     campo.setFocus()
     d.exec()
     return esito["ok"]
@@ -104,8 +104,8 @@ def chiedi_pin(parent, sicurezza, titolo="Nota protetta"):
 def imposta_pin(parent, sicurezza):
     """Nuovo PIN (almeno 4 cifre), scritto due volte. Vero se salvato."""
     d = TkDialog(parent, 400)
-    d.testa(None, "Imposta un PIN", "Serve per proteggere le note. Resta su questo computer.")
-    a, b = _campo_pin("Nuovo PIN (almeno 4 cifre)"), _campo_pin("Scrivilo di nuovo")
+    d.testa(None, T("Imposta un PIN"), T("Serve per proteggere le note. Resta su questo computer."))
+    a, b = _campo_pin(T("Nuovo PIN (almeno 4 cifre)")), _campo_pin(T("Scrivilo di nuovo"))
     d.corpo.addWidget(a)
     d.corpo.addWidget(b)
     errore = etichetta("", "errore")
@@ -115,20 +115,20 @@ def imposta_pin(parent, sicurezza):
     def salva():
         p = a.text().strip()
         if len(p) < 4 or not p.isdigit():
-            errore.setText("Il PIN deve avere almeno 4 cifre (solo numeri).")
+            errore.setText(T("Il PIN deve avere almeno 4 cifre (solo numeri)."))
             return
         if p != b.text().strip():
-            errore.setText("I due PIN non sono uguali.")
+            errore.setText(T("I due PIN non sono uguali."))
             return
         try:
             sicurezza.imposta(p)
         except Exception:
-            errore.setText("Non sono riuscito a salvare il PIN nel portachiavi del computer.")
+            errore.setText(T("Non sono riuscito a salvare il PIN nel portachiavi del computer."))
             return
         esito["ok"] = True
         d.accept()
     b.returnPressed.connect(salva)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)])
     a.setFocus()
     d.exec()
     return esito["ok"]
@@ -143,7 +143,7 @@ def _icona_albero(nome, colore):
     return i
 
 
-def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove la metto?"):
+def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo=T("Dove la metto?")):
     """Albero delle cartelle con «Nessuna cartella» in cima. Ritorna (id,) — id None = nessuna — oppure None."""
     d = TkDialog(parent, 420)
     d.testa(None, titolo)
@@ -153,7 +153,7 @@ def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove l
     albero.setIconSize(QSize(18, 18))
     albero.setMinimumHeight(320)
     vietate = archivio.con_discendenti(escludi) if escludi is not None else set()
-    radice = QTreeWidgetItem(["Nessuna cartella"])
+    radice = QTreeWidgetItem([T("Nessuna cartella")])
     radice.setIcon(0, _icona_albero("nota", "#cbd5e1"))
     radice.setData(0, Qt.ItemDataRole.UserRole, None)
     albero.addTopLevelItem(radice)
@@ -185,7 +185,7 @@ def scegli_cartella(parent, archivio, attuale=None, escludi=None, titolo="Dove l
             esito["v"] = (it.data(0, Qt.ItemDataRole.UserRole),)
             d.accept()
     albero.itemDoubleClicked.connect(lambda *_: ok())
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Sposta qui", "accento", ok)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Sposta qui"), "accento", ok)])
     d.exec()
     return esito["v"]
 
@@ -195,7 +195,7 @@ def dialogo_cartella(parent, c, titolo, imp=None):
     d = TkDialog(parent, 480)
     d.testa(None, titolo)
     nome = QLineEdit(c.nome)
-    nome.setPlaceholderText("Nome")
+    nome.setPlaceholderText(T("Nome"))
     d.corpo.addWidget(nome)
     riga = QHBoxLayout()
     riga.setSpacing(6)
@@ -218,7 +218,7 @@ def dialogo_cartella(parent, c, titolo, imp=None):
     riga.addStretch(1)
     segna()
     d.corpo.addLayout(riga)
-    cliente = QCheckBox("È un cliente (con telefono, email e indirizzo)")
+    cliente = QCheckBox(T("È un cliente (con telefono, email e indirizzo)"))
     cliente.setChecked(c.cliente)
     d.corpo.addWidget(cliente)
     campi = QWidget()
@@ -226,7 +226,7 @@ def dialogo_cartella(parent, c, titolo, imp=None):
     cv.setContentsMargins(0, 0, 0, 0)
     cv.setSpacing(8)
     tel, mail, ind = QLineEdit(c.telefono), QLineEdit(c.email), QLineEdit(c.indirizzo)
-    for w, t in ((tel, "Telefono"), (mail, "Email"), (ind, "Indirizzo")):
+    for w, t in ((tel, T("Telefono")), (mail, T("Email")), (ind, T("Indirizzo"))):
         w.setPlaceholderText(t)
         cv.addWidget(w)
     campi.setVisible(c.cliente)
@@ -238,14 +238,14 @@ def dialogo_cartella(parent, c, titolo, imp=None):
 
     def salva():
         if not nome.text().strip():
-            errore.setText("Scrivi il nome.")
+            errore.setText(T("Scrivi il nome."))
             return
         c.nome, c.colore, c.cliente = nome.text().strip(), scelto["i"], cliente.isChecked()
         c.telefono, c.email, c.indirizzo = tel.text().strip(), mail.text().strip(), ind.text().strip()
         esito["ok"] = True
         d.accept()
     nome.returnPressed.connect(salva)
-    d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
+    d.pulsanti([(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)])
     nome.setFocus()
     d.exec()
     return esito["ok"]
@@ -254,7 +254,7 @@ def dialogo_cartella(parent, c, titolo, imp=None):
 def dialogo_promemoria(parent, n):
     """(ms, ripeti) da salvare; (0, 0) = togli; None = annullato."""
     d = TkDialog(parent, 400)
-    d.testa(None, "Promemoria", "Ti avviso mentre tk-note è aperto, e sul telefono con una notifica.")
+    d.testa(None, T("Promemoria"), T("Ti avviso mentre tk-note è aperto, e sul telefono con una notifica."))
     if n.promemoria:
         inizio = datetime.fromtimestamp(n.promemoria / 1000)
     else:
@@ -274,9 +274,9 @@ def dialogo_promemoria(parent, n):
         q = quando.dateTime().toPython()
         esito["v"] = (int(q.timestamp() * 1000), ripeti.currentIndex())
         d.accept()
-    voci = [("Annulla", "ghost", d.reject), ("Salva", "accento", salva)]
+    voci = [(T("Annulla"), "ghost", d.reject), (T("Salva"), "accento", salva)]
     if n.promemoria:
-        voci.insert(0, ("Togli", "ghost", lambda: (esito.__setitem__("v", (0, 0)), d.accept())))
+        voci.insert(0, (T("Togli"), "ghost", lambda: (esito.__setitem__("v", (0, 0)), d.accept())))
     d.pulsanti(voci)
     d.exec()
     return esito["v"]
@@ -292,7 +292,7 @@ def testo_conteggio(archivio, c):
     nc, nn, nd = archivio.conteggio(c.id)
     parti = [quanti(nc, "cartella", "cartelle") if nc else "", quanti(nn, "nota", "note") if nn else "",
              quanti(nd, "documento", "documenti") if nd else ""]
-    return " · ".join(p for p in parti if p) or "Vuota"
+    return " · ".join(p for p in parti if p) or T("Vuota")
 
 
 # ───────────────────────── card ─────────────────────────
@@ -361,29 +361,29 @@ class CardNota(Cliccabile):
     def _anteprima(self, griglia):
         n = self.n
         if n.protetta:
-            return "Contenuto protetto dal PIN"
+            return T("Contenuto protetto dal PIN")
         if n.scheda:
             from tknote.conto import euro_mostrato, giorno_mostrato
             from tknote.scheda import Scheda
             s = Scheda.da_testo(n.testo)
             prima = " · ".join(x for x in ((s.nome_mostrato if n.titolo.strip() else ""), s.oggetto, giorno_mostrato(s.data)) if x)
-            return prima + (f"\nTotale {euro_mostrato(s.totale)}" if s.totale else "")
+            return prima + (T("\nTotale {0}", euro_mostrato(s.totale)) if s.totale else "")
         if n.conto:
             from tknote.conto import Conto, euro_mostrato, scadenza_breve
             c = Conto.da_testo(n.testo)
-            fattura = f"Fattura n. {c.fattura}\n" if c.fattura else ""
+            fattura = T("Fattura n. {0}\n", c.fattura) if c.fattura else ""
             if c.saldato:
-                return fattura + "Saldato"
+                return fattura + T("Saldato")
             if c.resta < 0:
-                return fattura + f"Pagato in più {euro_mostrato(-c.resta)}"
+                return fattura + T("Pagato in più {0}", euro_mostrato(-c.resta))
             da = c.aperte
-            return fattura + f"Resta da avere {euro_mostrato(c.resta)}" + (f" · {scadenza_breve(da[0].giorno)}" if da else "")
+            return fattura + T("Resta da avere {0}", euro_mostrato(c.resta)) + (f" · {scadenza_breve(da[0].giorno)}" if da else "")
         massimo = 6 if griglia else 3
         if n.lista:
             righe = [r for r in n.righe if r.testo.strip()]
             fuori = righe[massimo:]
             t = "\n".join(("✓ " if r.fatta else "○ ") + r.testo.strip() for r in righe[:massimo])
-            return t + (f"\n+ altre {len(fuori)}" if fuori else "")
+            return t + (T("\n+ altre {0}", len(fuori)) if fuori else "")
         righe = [r for r in n.testo.strip().split("\n") if r.strip()]
         if not n.titolo.strip():
             righe = righe[1:]
@@ -461,7 +461,7 @@ class RigaDocumento(Cliccabile):
         col.addWidget(etichetta(f"{est}  ·  {dati.dimensione(d.dimensione)}  ·  {dati.data_breve(d.creata)}",
                                 "piccolo"))
         h.addLayout(col, 1)
-        h.addWidget(mini("altro", "Altro", lambda: azioni_documento(ctx, self, d, None), stile="trasp"))
+        h.addWidget(mini("altro", T("Altro"), lambda: azioni_documento(ctx, self, d, None), stile="trasp"))
         self.clic.connect(lambda: ctx.apri_documento(d))
         self.menu.connect(lambda pos: azioni_documento(ctx, self, d, pos))
 
@@ -518,17 +518,17 @@ def azioni_nota(ctx, parent, n, pos=None):
         if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
             return
         copia_testo("\n\n".join(t for t in (n.titolo, n.testo_mostrato) if t.strip()))
-        ctx.avvisa("Testo copiato")
+        ctx.avvisa(T("Testo copiato"))
 
     def archivia():
         n.archiviata = not n.archiviata
         a.salva_nota(n, toccata=False)
-        ctx.avvisa("Nota archiviata" if n.archiviata else "Nota tolta dall'archivio")
+        ctx.avvisa(T("Nota archiviata") if n.archiviata else T("Nota tolta dall'archivio"))
 
     def elimina():
         if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
             return
-        cestina_con_annulla(ctx, n, "Nota spostata nel cestino")
+        cestina_con_annulla(ctx, n, T("Nota spostata nel cestino"))
 
     def riepilogo():
         if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
@@ -544,16 +544,16 @@ def azioni_nota(ctx, parent, n, pos=None):
         from tknote.scheda_ui import PannelloScheda
         PannelloScheda(ctx, Scheda.da_testo(n.testo), n, "#ea580c", lambda: None).manda()
 
-    _menu(parent, ([("posta", "Manda il riepilogo al cliente", riepilogo)] if n.conto else []) +
-          ([("posta", "Manda al cliente", manda_scheda)] if n.scheda else []) + [
-        ("spunta", "Segna da fare" if n.fatta else "Segna come fatta", fatta),
-        ("sposta", "Sposta in una cartella", sposta),
+    _menu(parent, ([("posta", T("Manda il riepilogo al cliente"), riepilogo)] if n.conto else []) +
+          ([("posta", T("Manda al cliente"), manda_scheda)] if n.scheda else []) + [
+        ("spunta", T("Segna da fare") if n.fatta else T("Segna come fatta"), fatta),
+        ("sposta", T("Sposta in una cartella"), sposta),
         ("lucchetto-aperto" if n.protetta else "lucchetto",
-         "Togli la protezione" if n.protetta else "Proteggi con il PIN", protezione),
-        ("copia", "Copia il testo", copia),
-        ("archivio", "Togli dall'archivio" if n.archiviata else "Archivia", archivia),
+         T("Togli la protezione") if n.protetta else T("Proteggi con il PIN"), protezione),
+        ("copia", T("Copia il testo"), copia),
+        ("archivio", T("Togli dall'archivio") if n.archiviata else T("Archivia"), archivia),
         None,
-        ("cestino", "Elimina", elimina),
+        ("cestino", T("Elimina"), elimina),
     ], pos)
 
 
@@ -562,7 +562,7 @@ def cambia_protezione(ctx, n):
     if not n.protetta and not ctx.sicurezza.ha_pin:
         if not imposta_pin(ctx.finestra, ctx.sicurezza):
             return False
-    elif not chiedi_pin(ctx.finestra, ctx.sicurezza, "Togli la protezione" if n.protetta else "Proteggi la nota"):
+    elif not chiedi_pin(ctx.finestra, ctx.sicurezza, T("Togli la protezione") if n.protetta else T("Proteggi la nota")):
         return False
     n.protetta = not n.protetta
     return True
@@ -580,96 +580,96 @@ def azioni_cartella(ctx, parent, c, pos=None):
         copia = Cartella(**{k: getattr(c, k) for k in ("nome", "id", "uid", "agg", "padre", "colore", "cliente",
                                                          "telefono", "email", "indirizzo", "creata", "cestinata",
                                                          "rif_clienti", "campi")})
-        if dialogo_cartella(ctx.finestra, copia, "Modifica cartella", ctx.impostazioni):
+        if dialogo_cartella(ctx.finestra, copia, T("Modifica cartella"), ctx.impostazioni):
             for k in ("nome", "colore", "cliente", "telefono", "email", "indirizzo", "campi"):
                 setattr(c, k, getattr(copia, k))
             a.salva_cartella(c)
 
     def sposta():
-        s = scegli_cartella(ctx.finestra, a, attuale=c.padre, escludi=c.id, titolo="Dove la sposto?")
+        s = scegli_cartella(ctx.finestra, a, attuale=c.padre, escludi=c.id, titolo=T("Dove la sposto?"))
         if s is not None and not a.sposta_cartella(c, s[0]):
-            avviso(ctx.finestra, "Una cartella non può andare dentro sé stessa.")
+            avviso(ctx.finestra, T("Una cartella non può andare dentro sé stessa."))
 
     def elimina():
         dentro = testo_conteggio(a, c)
-        testo = ("La cartella va nel cestino." if dentro == "Vuota"
-                 else f"Va nel cestino con tutto quello che contiene: {dentro}.")
-        if conferma(ctx.finestra, f"Eliminare «{c.nome}»?", testo, "Elimina", "cestino"):
-            cestina_con_annulla(ctx, c, "Cartella spostata nel cestino")
+        testo = (T("La cartella va nel cestino.") if dentro == T("Vuota")
+                 else T("Va nel cestino con tutto quello che contiene: {0}.", dentro))
+        if conferma(ctx.finestra, T("Eliminare «{0}»?", c.nome), testo, T("Elimina"), "cestino"):
+            cestina_con_annulla(ctx, c, T("Cartella spostata nel cestino"))
 
-    _menu(parent, [("modifica", "Modifica", modifica), ("sposta", "Sposta", sposta), None,
-                   ("cestino", "Elimina", elimina)], pos)
+    _menu(parent, [("modifica", T("Modifica"), modifica), ("sposta", T("Sposta"), sposta), None,
+                   ("cestino", T("Elimina"), elimina)], pos)
 
 
 def apri_con_altro(ctx, d):
     try:
         f = ctx.archivio.copia_aperta(d)
     except Exception:
-        avviso(ctx.finestra, "Non sono riuscito ad aprire il documento.")
+        avviso(ctx.finestra, T("Non sono riuscito ad aprire il documento."))
         return
     if not QDesktopServices.openUrl(QUrl.fromLocalFile(f)):
-        avviso(ctx.finestra, "Sul computer non c'è un programma che apre questo tipo di file.")
+        avviso(ctx.finestra, T("Sul computer non c'è un programma che apre questo tipo di file."))
 
 
 def salva_copia(ctx, d):
-    dest, _ = QFileDialog.getSaveFileName(ctx.finestra, "Salva una copia",
+    dest, _ = QFileDialog.getSaveFileName(ctx.finestra, T("Salva una copia"),
                                           os.path.join(os.path.expanduser("~"), d.nome))
     if not dest:
         return
     try:
         shutil.copyfile(ctx.archivio.file_di(d), dest)
-        ctx.avvisa("Copia salvata")
+        ctx.avvisa(T("Copia salvata"))
     except OSError:
-        avviso(ctx.finestra, "Non sono riuscito a salvare la copia.")
+        avviso(ctx.finestra, T("Non sono riuscito a salvare la copia."))
 
 
 def azioni_documento(ctx, parent, d, pos=None):
     a = ctx.archivio
 
     def sostituisci():
-        f, _ = QFileDialog.getOpenFileName(ctx.finestra, "Scegli un file dello stesso tipo")
+        f, _ = QFileDialog.getOpenFileName(ctx.finestra, T("Scegli un file dello stesso tipo"))
         if not f:
             return
         if os.path.splitext(f)[1].lower().lstrip(".") != d.estensione:
-            avviso(ctx.finestra, "Scegli un file dello stesso tipo.")
+            avviso(ctx.finestra, T("Scegli un file dello stesso tipo."))
             return
-        if not conferma(ctx.finestra, f"Sostituire «{d.nome}»?",
-                        f"Al suo posto va «{os.path.basename(f)}». Non si può annullare.", "Sostituisci"):
+        if not conferma(ctx.finestra, T("Sostituire «{0}»?", d.nome),
+                        T("Al suo posto va «{0}». Non si può annullare.", os.path.basename(f)), T("Sostituisci")):
             return
         try:
             a.sostituisci_documento(d, f)
-            ctx.avvisa("Documento sostituito")
+            ctx.avvisa(T("Documento sostituito"))
         except Exception:
-            avviso(ctx.finestra, "Non sono riuscito a sostituire il documento.")
+            avviso(ctx.finestra, T("Non sono riuscito a sostituire il documento."))
 
     def rinomina():
         from tknote.grafica import chiedi_testo
         base, est = os.path.splitext(d.nome)
-        t = chiedi_testo(ctx.finestra, "Rinomina", base, "Nome del documento")
+        t = chiedi_testo(ctx.finestra, T("Rinomina"), base, T("Nome del documento"))
         if t:
             d.nome = t + est
             a.salva_documento(d)
 
     def sposta():
-        s = scegli_cartella(ctx.finestra, a, attuale=d.cartella, titolo="In quale cartella?")
+        s = scegli_cartella(ctx.finestra, a, attuale=d.cartella, titolo=T("In quale cartella?"))
         if s is None:
             return
         if s[0] is None:
-            avviso(ctx.finestra, "I documenti stanno sempre dentro una cartella.")
+            avviso(ctx.finestra, T("I documenti stanno sempre dentro una cartella."))
             return
         d.cartella = s[0]
         a.salva_documento(d)
 
     _menu(parent, [
-        ("doc", "Apri", lambda: ctx.apri_documento(d)),
-        ("esterno", "Apri con un altro programma", lambda: apri_con_altro(ctx, d)),
-        ("posta", "Invia per email o copia", lambda: __import__("tknote.invia").invia.invia_documenti(ctx, [d])),
-        ("salva", "Salva una copia…", lambda: salva_copia(ctx, d)),
-        ("aggiorna", "Sostituisci con un altro file", sostituisci),
-        ("modifica", "Rinomina", rinomina),
-        ("sposta", "Sposta", sposta),
+        ("doc", T("Apri"), lambda: ctx.apri_documento(d)),
+        ("esterno", T("Apri con un altro programma"), lambda: apri_con_altro(ctx, d)),
+        ("posta", T("Invia per email o copia"), lambda: __import__("tknote.invia").invia.invia_documenti(ctx, [d])),
+        ("salva", T("Salva una copia…"), lambda: salva_copia(ctx, d)),
+        ("aggiorna", T("Sostituisci con un altro file"), sostituisci),
+        ("modifica", T("Rinomina"), rinomina),
+        ("sposta", T("Sposta"), sposta),
         None,
-        ("cestino", "Elimina", lambda: cestina_con_annulla(ctx, d, "Documento spostato nel cestino")),
+        ("cestino", T("Elimina"), lambda: cestina_con_annulla(ctx, d, T("Documento spostato nel cestino"))),
     ], pos)
 
 
@@ -683,9 +683,9 @@ def aggiungi_documenti(ctx, cartella, percorsi):
             ctx.archivio.aggiungi_documento(cartella, os.path.basename(p), p)
             fatti += 1
         except Exception:
-            avviso(ctx.finestra, f"Non sono riuscito ad aggiungere «{os.path.basename(p)}».")
+            avviso(ctx.finestra, T("Non sono riuscito ad aggiungere «{0}».", os.path.basename(p)))
     if fatti:
-        ctx.avvisa("Documento aggiunto" if fatti == 1 else f"{fatti} documenti aggiunti")
+        ctx.avvisa(T("Documento aggiunto") if fatti == 1 else T("{0} documenti aggiunti", fatti))
 
 
 # ───────────────────────── pagina di base ─────────────────────────

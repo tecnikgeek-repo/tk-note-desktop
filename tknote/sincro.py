@@ -119,7 +119,7 @@ class AccessoGoogle:
         Lancia Frase se l'utente rifiuta o il tempo scade."""
         cid, segreto = _credenziali_client()
         if not cid:
-            raise Frase("Questa versione di tk-note non può collegarsi a Google Drive.")
+            raise Frase(T("Questa versione di tk-note non può collegarsi a Google Drive."))
         verificatore = base64.urlsafe_b64encode(secrets.token_bytes(48)).rstrip(b"=").decode()
         sfida = base64.urlsafe_b64encode(hashlib.sha256(verificatore.encode()).digest()).rstrip(b"=").decode()
         stato = secrets.token_urlsafe(24)
@@ -134,8 +134,8 @@ class AccessoGoogle:
                     return
                 risposta.update({k: v[0] for k, v in q.items()})
                 ok = "code" in q and q.get("state", [""])[0] == stato
-                testo = ("Google Drive collegato a tk-note. Puoi chiudere questa scheda e tornare al programma."
-                         if ok else "Collegamento annullato. Puoi chiudere questa scheda e tornare a tk-note.")
+                testo = (T("Google Drive collegato a tk-note. Puoi chiudere questa scheda e tornare al programma.")
+                         if ok else T("Collegamento annullato. Puoi chiudere questa scheda e tornare a tk-note."))
                 pagina = (f"<!doctype html><meta charset='utf-8'><title>tk-note</title>"
                           f"<body style='font-family:Segoe UI,Arial,sans-serif;background:#0f172a;color:#fff;"
                           f"display:flex;align-items:center;justify-content:center;height:100vh;margin:0'>"
@@ -161,25 +161,25 @@ class AccessoGoogle:
             "state": stato, "access_type": "offline", "prompt": "consent select_account"})
         try:
             if not apri_browser(url):
-                raise Frase("Non riesco ad aprire il browser per collegare Google Drive.")
+                raise Frase(T("Non riesco ad aprire il browser per collegare Google Drive."))
             fine = time.time() + attesa
             while not risposta and time.time() < fine and not annullato():
                 server.handle_request()
         finally:
             server.server_close()
         if not risposta:
-            raise Frase("Collegamento non completato: riprova.")
+            raise Frase(T("Collegamento non completato: riprova."))
         if risposta.get("state") != stato or "code" not in risposta:
-            raise Frase("Collegamento annullato.")
+            raise Frase(T("Collegamento annullato."))
         stato_http, _, corpo = _http("POST", "https://oauth2.googleapis.com/token", urllib.parse.urlencode({
             "code": risposta["code"], "client_id": cid, "client_secret": segreto, "redirect_uri": ritorno,
             "grant_type": "authorization_code", "code_verifier": verificatore}).encode(),
             {"Content-Type": "application/x-www-form-urlencoded"})
         j = json.loads(corpo or b"{}")
         if stato_http != 200 or not j.get("refresh_token"):
-            raise Frase("Google non ha dato l'accesso: riprova.")
+            raise Frase(T("Google non ha dato l'accesso: riprova."))
         if PERMESSO not in j.get("scope", ""):
-            raise Frase("Per sincronizzare serve il permesso su Google Drive: riprova e lascia la casella spuntata.")
+            raise Frase(T("Per sincronizzare serve il permesso su Google Drive: riprova e lascia la casella spuntata."))
         self.vault.set_secret(self.VOCE, j["refresh_token"])
         with self._lock:
             self._chiave, self._scade = j["access_token"], time.time() + int(j.get("expires_in", 3600)) - 60
@@ -283,7 +283,7 @@ class Drive:
                 self._chiave = self.accesso.chiave(scaduta=self._chiave)
                 continue
             if b"storageQuotaExceeded" in (corpo or b""):
-                raise Frase("Lo spazio su Google Drive è finito.")
+                raise Frase(T("Lo spazio su Google Drive è finito."))
             raise ErroreRete(f"Drive {stato}")
 
     def account(self):
@@ -470,7 +470,7 @@ class Sincronizzatore:
             m = json.loads(self.nuvola.leggi_testo(f))
             # una versione futura dell'app: non la capisco, quindi non tocco niente
             if m.get("app") != "tk-note" or m.get("formato") != 1:
-                raise Frase("Aggiorna tk-note: un altro dispositivo ha una versione più nuova.")
+                raise Frase(T("Aggiorna tk-note: un altro dispositivo ha una versione più nuova."))
             stati.append(m)
         for m in stati:
             self._unisci(m, doc)
@@ -589,7 +589,7 @@ class Sincronizzatore:
                 nuovo = os.path.join(self.temp, "scarica")
                 self.nuvola.scarica(f, nuovo)
                 if impronta(nuovo) != remoto:
-                    raise Frase("Un documento è arrivato incompleto: riprova.")
+                    raise Frase(T("Un documento è arrivato incompleto: riprova."))
             nome_remoto = r["nome"]
             if conflitto:
                 perdente = a.file_di(d) if vince_di_la else nuovo
@@ -603,7 +603,7 @@ class Sincronizzatore:
             if cartella is None:
                 rec = cart.get(UID_RECUPERATI)
                 if rec is None:
-                    rec = Cartella(nome="Documenti recuperati", uid=UID_RECUPERATI, creata=adesso(), agg=adesso())
+                    rec = Cartella(nome=T("Documenti recuperati"), uid=UID_RECUPERATI, creata=adesso(), agg=adesso())
                     a.scrivi_riga(rec)
                 cart[UID_RECUPERATI] = rec
                 cartella = rec.id
@@ -645,7 +645,7 @@ class Sincronizzatore:
         for d in [d for d in a.tutti_documenti if d.cartella not in esiste]:
             c = next((c for c in a.tutte_cartelle if c.uid == UID_RECUPERATI), None)
             if c is None:
-                c = Cartella(nome="Documenti recuperati", uid=UID_RECUPERATI, creata=adesso(), agg=adesso())
+                c = Cartella(nome=T("Documenti recuperati"), uid=UID_RECUPERATI, creata=adesso(), agg=adesso())
                 a.scrivi_riga(c)
                 esiste[c.id] = c
             c.cestinata = 0
@@ -656,4 +656,4 @@ class Sincronizzatore:
 
 def _nome_copia(nome):
     base, est = os.path.splitext(nome)
-    return f"{base} (altra versione){est}"
+    return T("{0} (altra versione){1}", base, est)
