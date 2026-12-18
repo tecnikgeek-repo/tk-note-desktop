@@ -22,7 +22,7 @@ from tknote.conto import Conto, centesimi_da, euro_mostrato, giorno_mostrato, gi
 from tknote.grafica import GRIGIO_500, NAVY, ROSSO, Cliccabile, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
 from tknote.lingua import T, decimale, formato_data_breve, mostra, originale
 from tknote.scheda import (MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, nome_mostrato,  # noqa: F401
-                           tutti_i_modelli)
+                           quantita_dal_campo, quantita_nel_campo, tutti_i_modelli)
 
 
 # ── settori ──
@@ -533,7 +533,7 @@ class PannelloScheda(QWidget):
                 e = QLineEdit(r.testi[k] if k < len(r.testi) else "")
                 e.textEdited.connect(lambda t, x=r, kk=k: self._testo(x, kk, t))
                 self.griglia.addWidget(e, i, k)
-            q = QLineEdit(r.quantita)
+            q = QLineEdit(quantita_nel_campo(r.quantita))
             q.setFixedWidth(70)
             q.setAlignment(Qt.AlignmentFlag.AlignRight)
             q.textEdited.connect(lambda t, x=r: self._quantita(x, t))
@@ -581,7 +581,7 @@ class PannelloScheda(QWidget):
         self._ridisegna()
 
     def _quantita(self, r, t):
-        r.quantita = t.strip() or "1"
+        r.quantita = quantita_dal_campo(t) or "1"
         self.cambiato()
         self._ridisegna()
 

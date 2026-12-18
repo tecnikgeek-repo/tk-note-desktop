@@ -1,0 +1,68 @@
+name: Pacchetto per il Microsoft Store
+# Pacchetto con l'identità assegnata dal Partner Center (tk-note). Parte con un tag store-v<versione>:
+# non pubblica niente: il file .msix si scarica dagli artefatti e si carica nel Partner Center.
+on:
+  push:
+    tags: ['store-v*']
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      STORE_NOME: TecnikGeek.tk-note
+      STORE_EDITORE: CN=7EBF68B0-745D-4850-B7D9-CBF30FCE0DDC
+      STORE_EDITORE_VISIBILE: TecnikGeek
+      STORE_TITOLO: tk-note
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install "pyside6-essentials==6.12.*" pymupdf certifi nuitka
+      # accesso a Google Drive: client OAuth «App desktop» dal segreto del repo, mai scritto nel codice
+      - name: Accesso a Google Drive
+        env:
+          TK_NOTE_OAUTH: ${{ secrets.TK_NOTE_OAUTH }}
+        run: python -c "import json,os; j=json.loads(os.environ['TK_NOTE_OAUTH']); open('tknote/_oauth.py','w').write('CLIENT_ID = %r' % j['client_id'] + chr(10) + 'CLIENT_SECRET = %r' % j['client_secret'] + chr(10))"
+      - name: Traduzioni e prove del motore
+        shell: pwsh
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+        run: |
+          foreach ($t in 'prova_lingue','test_core','test_scheda','test_coppia_nuvola') {
+            python tests\$t.py
+            if ($LASTEXITCODE) { throw "$t fallito" }
+          }
+      - name: Compilazione con Nuitka
+        run: python pacchetti/nuitka/fai_nuitka.py
+      - name: Prova del programma compilato
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $p = Start-Process compilato\tk-note\tk-note.exe -ArgumentList '--selftest',"`"$PWD\dist\compilato.png`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "il programma compilato non risponde" }
+          Get-Content dist\compilato-esito.txt -Encoding UTF8
+          if ((Get-Content dist\compilato-esito.txt -Raw) -notmatch '^OK') { throw "selftest del compilato fallito" }
+      - name: Pacchetto Store
+        shell: pwsh
+        run: |
+          python pacchetti/store/fai_msix.py
+          if ($LASTEXITCODE -ne 0) { throw "pacchetto non riuscito" }
+          Get-ChildItem dist\*.msix | ForEach-Object { "$($_.Name) $([math]::Round($_.Length/1MB,1)) MB" }
+      - name: Controllo di certificazione Microsoft (WACK)
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          $k = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'
+          & $k reset | Out-Null
+          & $k test -appxpackagepath (Get-ChildItem dist\*.msix)[0].FullName -reportoutputpath "$PWD\dist\wack.xml"
+          [xml]$x = Get-Content "$PWD\dist\wack.xml"
+          "ESITO GENERALE: $($x.REPORT.OVERALL_RESULT)"
+          $x.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText) | opz=$($_.OPTIONAL) | $($_.NAME)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-vero
+          retention-days: 30
+          path: dist/

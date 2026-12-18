@@ -60,6 +60,19 @@ def numero_mostrato(n):
     return decimale(numero_scritto(n).replace(",", "."))
 
 
+def quantita_nel_campo(q):
+    """La quantità salvata («2,5») come si scrive nella lingua del programma («2.5» in inglese e cinese)."""
+    return decimale(q.replace(".", "").replace(",", ".")) if "," in q and numero_da(q) is not None else q
+
+
+def quantita_dal_campo(t):
+    """La quantità scritta dall'utente, salvata sempre con la virgola come sul telefono."""
+    t = t.strip()
+    if decimale(".") == "." and re.fullmatch(r"[\d,]*\.?\d*", t):
+        t = re.sub(r",(?=\d{3}(?:\D|$))", "", t).replace(".", ",")
+    return t
+
+
 def _arrotonda(x):
     # come .round() di Dart: le metà si allontanano dallo zero
     return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
