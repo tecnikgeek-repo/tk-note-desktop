@@ -5300,6 +5300,13 @@ TESTI = {
         'ЛОЖЬ',
         'FALSE',
     ),
+    'Cancella': (
+        'Delete',
+        'Effacer',
+        'Borrar',
+        'Удалить',
+        '删除',
+    ),
     '<b>{0} {1}</b> © 2026 {2}.<br>Software libero sotto licenza {3}, senza alcuna garanzia.<br>Codice sorgente di questa versione: {4}<br>Il nome e il logo «{5}» non sono coperti dalla licenza: una copia modificata deve usare un nome diverso.': (
         '<b>{0} {1}</b> © 2026 {2}.<br>Free software under the {3} licence, without any warranty.<br>Source code of this version: {4}<br>The name and logo “{5}” are not covered by the licence: a modified copy must use a different name.',
         '<b>{0} {1}</b> © 2026 {2}.<br>Logiciel libre sous licence {3}, sans aucune garantie.<br>Code source de cette version\xa0: {4}<br>Le nom et le logo «\xa0{5}\xa0» ne sont pas couverts par la licence\xa0: une copie modifiée doit porter un autre nom.',
@@ -5369,13 +5376,6 @@ TESTI = {
         'Azul',
         'Синий',
         '蓝色',
-    ),
-    'Cancella': (
-        'Clear',
-        'Effacer',
-        'Borrar',
-        'Очистить',
-        '清除',
     ),
     'Cartella': (
         'Folder',

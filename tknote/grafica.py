@@ -657,6 +657,7 @@ def scegli(parent, titolo, voci, attuale=None):
     d = TkDialog(parent, 400)
     d.testa(None, titolo)
     esito = {"v": None}
+    largo = 0
     for valore, icona, testo in voci:
         b = QPushButton("  " + testo)
         b.setObjectName("voce")
@@ -665,6 +666,9 @@ def scegli(parent, titolo, voci, attuale=None):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.clicked.connect(lambda _=False, v=valore: (esito.__setitem__("v", v), d.accept()))
         d.corpo.addWidget(b)
+        largo = max(largo, b.sizeHint().width())
+    if largo > 346:  # una voce lunga non si taglia: la finestra si allarga
+        d.carta.setFixedWidth(400 + min(largo, 520) - 346)
     d.pulsanti([(T("Annulla"), "ghost", d.reject)])
     d.exec()
     return esito["v"]

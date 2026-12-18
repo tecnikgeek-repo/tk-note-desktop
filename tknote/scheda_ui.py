@@ -59,6 +59,8 @@ def scegli_settore(ctx, primo_avvio=False):
     lista = QListWidget()
     lista.setObjectName("settori")
     lista.setMinimumHeight(380)
+    lista.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # una riga lunga va a capo
+    lista.setWordWrap(True)
     lista.setStyleSheet("QListWidget#settori { background:transparent; border:none; color:#e2e8f0; font-size:14px; }"
                         " QListWidget#settori::item { padding:8px 6px; border-radius:8px; }"
                         " QListWidget#settori::item:hover { background:rgba(255,255,255,.08); }"
@@ -224,7 +226,7 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
     from tknote.campi_cliente import righe_intestazione
     e = html.escape
     i = intestazione or {}
-    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>"]
+    p = ["<html><body style='font-family:Segoe UI, Microsoft YaHei, Arial, sans-serif; color:#0f172a;'>"]
     # intestazione dell'attività (Impostazioni → La tua attività)
     attivita, righe_att = righe_intestazione(i)
     if attivita or righe_att:

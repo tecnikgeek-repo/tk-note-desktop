@@ -15,7 +15,7 @@ LEGGIBILI_STAMPA = {"xlsx", "xlsm", "ods", "csv", "docx", "odt", "rtf", "txt", "
 
 
 def _html_fogli(fogli):
-    parti = ["<html><body style='font-family:Segoe UI, Arial, sans-serif;'>"]
+    parti = ["<html><body style='font-family:Segoe UI, Microsoft YaHei, Arial, sans-serif;'>"]
     for k, f in enumerate(fogli):
         righe = f.righe
         colonne = max((len(r) for r in righe), default=0)
