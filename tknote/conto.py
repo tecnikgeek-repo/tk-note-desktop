@@ -22,6 +22,8 @@ import calendar
 import re
 from datetime import date
 
+from tknote.lingua import LINGUA, T, data, giorno_mese, mostra, noti
+
 
 class Pagamento:
     def __init__(self, giorno, centesimi):
@@ -110,24 +112,24 @@ class Conto:
     def riepilogo(self, cliente):
         """Il messaggio da mandare al cliente, visto dalla sua parte («resta da saldare»). *…* = grassetto su WhatsApp."""
         self.ordina()
-        r = ["*Riepilogo pagamenti*"]
+        r = ["*" + T("Riepilogo pagamenti") + "*"]
         if cliente.strip():
             r.append(cliente.strip())
         if self.fattura.strip():
-            r.append(f"Fattura n. {self.fattura.strip()}")
-        r += [f"Importo: {euro(self.importo)}", "", "Pagamenti ricevuti:"]
+            r.append(T("Fattura n. {0}", self.fattura.strip()))
+        r += [T("Importo: {0}", euro_mostrato(self.importo)), "", T("Pagamenti ricevuti:")]
         if not self.pagamenti:
-            r.append("nessuno")
-        r += [f"{giorno_scritto(p.giorno)} — {euro(p.centesimi)}" for p in self.pagamenti]
-        r += ["", f"Totale ricevuto: {euro(self.pagato)}"]
+            r.append(T("nessuno"))
+        r += [f"{giorno_mostrato(p.giorno)} — {euro_mostrato(p.centesimi)}" for p in self.pagamenti]
+        r += ["", T("Totale ricevuto: {0}", euro_mostrato(self.pagato))]
         if self.resta < 0:
-            r.append(f"*Pagato in più: {euro(-self.resta)}*")
+            r.append("*" + T("Pagato in più: {0}", euro_mostrato(-self.resta)) + "*")
         elif self.saldato:
-            r.append("*Fattura saldata, grazie!*")
+            r.append("*" + T("Fattura saldata, grazie!") + "*")
         else:
-            r.append(f"*Resta da saldare: {euro(self.resta)}*")
+            r.append("*" + T("Resta da saldare: {0}", euro_mostrato(self.resta)) + "*")
         if self.aperte:
-            r += ["", "Scadenze:"] + [f"{giorno_scritto(x.giorno)} — {euro(x.centesimi)}" for x in self.aperte]
+            r += ["", T("Scadenze:")] + [f"{giorno_mostrato(x.giorno)} — {euro_mostrato(x.centesimi)}" for x in self.aperte]
         return "\n".join(r)
 
     @classmethod
@@ -174,9 +176,16 @@ def scadenza_breve(d):
     """«scade oggi», «scade il 12/12», «scaduta il 12/12» (con l'anno solo se non è questo)."""
     oggi = date.today()
     if d == oggi:
-        return "scade oggi"
-    g = giorno_scritto(d)
-    return f"{'scaduta' if d < oggi else 'scade'} il {g[:5] if d.year == oggi.year else g}"
+        return T("scade oggi")
+    g = giorno_mostrato(d)
+    if d.year == oggi.year:
+        g = g[:5] if LINGUA in ("it", "fr", "es", "ru") else giorno_mese(d)
+    return T("scaduta il {0}", g) if d < oggi else T("scade il {0}", g)
+
+
+def giorno_mostrato(d):
+    """Il giorno come si scrive nella lingua del programma. Nei dati si scrive sempre giorno_scritto()."""
+    return data(d)
 
 
 def euro(centesimi):
@@ -187,9 +196,48 @@ def euro(centesimi):
     return f"{'-' if meno else ''}{intero},{c % 100:02d} €"
 
 
+def euro_mostrato(centesimi):
+    """L'importo come si scrive nella lingua del programma. Nei dati si scrive sempre euro()."""
+    t = euro(centesimi)
+    if LINGUA in ("en", "zh"):
+        meno, cifre = ("-", t[1:-2]) if t.startswith("-") else ("", t[:-2])
+        return f"{meno}€{cifre.translate(str.maketrans('.,', ',.'))}"
+    return t.replace(".", "\u00a0") if LINGUA in ("fr", "ru") else t
+
+
 def importo_nel_campo(centesimi):
     """«1.000,00» (senza il simbolo): come si riscrive un importo in un campo."""
-    return "" if centesimi == 0 else euro(centesimi).replace(" €", "")
+    return "" if centesimi == 0 else euro_mostrato(centesimi).replace("€", "").strip()
+
+
+_RIGHE = noti("Scadenze:", "Pagamenti:", "nessuno")
+_VOCI = ((re.compile(r"^Fattura n\. (.+)$"), "Fattura n. {0}"), (re.compile(r"^Importo: (.+)$"), "Importo: {0}"),
+         (re.compile(r"^Pagato: (.+)$"), "Pagato: {0}"), (re.compile(r"^Pagato in più: (.+)$"), "Pagato in più: {0}"),
+         (re.compile(r"^Resta da avere: (.+)$"), "Resta da avere: {0}"))
+noti("Fattura n. {0}", "Importo: {0}", "Pagato: {0}", "Pagato in più: {0}", "Resta da avere: {0}")
+
+
+def testo_tradotto(t):
+    """Il testo di un conto nella lingua del programma, da mostrare o copiare (nei dati resta in italiano)."""
+    if LINGUA == "it":
+        return t
+    out = []
+    for r in (t or "").split("\n"):
+        for m, voce in ((x.match(r), voce) for x, voce in _VOCI):
+            if m:
+                soldi = None if "Fattura" in voce else centesimi_da(m[1])
+                r = mostra(voce).format(m[1] if soldi is None else euro_mostrato(soldi))
+                break
+        else:
+            m = _RATA.match(r) or _PAGAMENTO.match(r)
+            soldi = centesimi_da(m[4]) if m else None
+            if soldi is not None:
+                g = giorno_mostrato(date(int(m[3]), int(m[2]), int(m[1])))
+                r = (T("Scade il {0}", g) if m.re is _RATA else g) + " — " + euro_mostrato(soldi)
+            else:
+                r = mostra(r)
+        out.append(r)
+    return "\n".join(out)
 
 
 def centesimi_da(s):
@@ -197,7 +245,9 @@ def centesimi_da(s):
     t = re.sub(r"[€\s]|eur(o)?", "", s or "", flags=re.I)
     if not t:
         return None
-    if "," in t:
+    if "," in t and (t.rfind(".") > t.rfind(",") or re.fullmatch(r"-?\d{1,3}(,\d{3})+", t)):
+        t = t.replace(",", "")  # all'inglese: 1,250.50 e 1,000
+    elif "," in t:
         t = t.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
         t = t.replace(".", "")  # 1.000 = mille

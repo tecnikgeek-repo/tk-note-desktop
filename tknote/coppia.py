@@ -10,6 +10,7 @@ import sys
 
 from tknote import APP_NAME, VERSION
 from tknote import tk_coppia, tk_coppia_nuvola as nuvola
+from tknote.lingua import T
 
 TK_CLIENTI = "tk-clienti"
 
@@ -329,10 +330,11 @@ def esegui_arrivo(a, m, colore, dove=None):
             importo = 0
         n = next((x for x in a.note_in(c.id) if x.conto and x.titolo.strip() == titolo), None) if titolo else None
         if n is not None:
-            return c, n, f"{titolo or 'Conto'}: c'era già in «{c.nome}»"
+            return c, n, T("{0}: c'era già in «{1}»", titolo or T("Conto"), c.nome)
         n = a.salva_nota(Nota(conto=True, cartella=c.id, titolo=titolo, colore=colore,
                               testo=Conto(fattura=(m.get("fattura") or "").strip(), importo=importo).testo))
-        return c, n, f"Conto {'«' + titolo + '» ' if titolo else ''}{'e PDF ' if col_pdf else ''}in «{c.nome}»"
+        return c, n, (T("Conto e PDF in «{0}»", c.nome) if col_pdf else T("Conto in «{0}»", c.nome)) + \
+            (f" ({titolo})" if titolo else "")
     return c, None, f"Cartella «{c.nome}»"
 
 
@@ -475,7 +477,7 @@ def card_in_coppia(ctx):
     accoppiate = bool(qui or altrove)
     v.addWidget(stato_coppia(accoppiate))
     v.addWidget(info_riga("Account", (imp.value("drive_account") or "") if drive else "Google Drive non collegato"))
-    v.addWidget(info_riga("Su questo computer", "installata" if qui else "non installata"))
+    v.addWidget(info_riga("Su questo computer", T("installato") if qui else T("non installato")))
     v.addWidget(info_riga("Altri dispositivi", "—" if not drive else
                           (nuvola.descrivi_presenze(altrove) if altrove else "nessuno con questo account")))
     for chiave, etichetta in (("coppia_mandato", "Ultimo mandato"), ("coppia_ricevuto", "Ultimo ricevuto")):

@@ -21,6 +21,7 @@ import re
 import secrets
 import sys
 import time
+from tknote.lingua import T, giorno_mese
 
 GIORNI_PRESENZA = 60
 GIORNI_MESSAGGI = 30
@@ -98,7 +99,7 @@ def quando_fa(t, ora=None):
     oggi = datetime.datetime.fromtimestamp(ora / 1000).date()
     allora = datetime.datetime.fromtimestamp(t / 1000).date()
     g = (oggi - allora).days
-    return "oggi" if g <= 0 else "ieri" if g == 1 else f"{g} giorni fa"
+    return T("oggi") if g <= 0 else T("ieri") if g == 1 else T("{0} giorni fa", g)
 
 
 def descrivi_presenze(p, ora=None):
@@ -127,14 +128,11 @@ def _elenco(t):
         return []
 
 
-_MESI_COPPIA = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
-
-
 def data_ora_coppia(ms):
     """«5 dic 2026, 20:49»: la stessa data nelle card «Google Drive» e «In coppia» di tutte le app."""
     import datetime
     d = datetime.datetime.fromtimestamp(ms / 1000)
-    return f"{d.day} {_MESI_COPPIA[d.month - 1]} {d.year}, {d.hour:02d}:{d.minute:02d}"
+    return f"{giorno_mese(d, anno=True)}, {d.hour:02d}:{d.minute:02d}"
 
 
 def presenze(memoria, ora=None):

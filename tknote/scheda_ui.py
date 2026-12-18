@@ -18,9 +18,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QFrame, 
 from tknote import ACCENTO_SCURO
 from tknote.campi_cliente import leggi_intestazione
 from tknote.comuni import apri_url, copia_testo, svuota
-from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
+from tknote.conto import Conto, centesimi_da, euro_mostrato, giorno_mostrato, giorno_scritto, importo_nel_campo
 from tknote.grafica import GRIGIO_500, NAVY, ROSSO, Cliccabile, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
-from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, tutti_i_modelli
+from tknote.lingua import T, decimale, formato_data_breve, mostra, originale
+from tknote.scheda import (MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, nome_mostrato,  # noqa: F401
+                           tutti_i_modelli)
 
 
 # ── settori ──
@@ -63,7 +65,7 @@ def scegli_settore(ctx, primo_avvio=False):
                         " QListWidget#settori::item:selected { background:rgba(234,88,12,.35); color:#fff; }")
     attuale = imp.value("settore", "")
     for m in l:
-        it = QListWidgetItem(f"{m.settore}\n{' · '.join([m.nome_scheda] + m.campi)}")
+        it = QListWidgetItem(f"{mostra(m.settore)}\n{' · '.join(mostra(x) for x in [m.nome_scheda] + m.campi)}")
         it.setData(Qt.ItemDataRole.UserRole, m.id)
         it.setIcon(ic("attrezzi", "#fdba74" if m.id == attuale else "#cbd5e1", 18))
         lista.addItem(it)
@@ -120,11 +122,11 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
     d = TkDialog(ctx.finestra, 560)
     d.testa(None, "Nuovo settore" if nuovo else ("Campi della scheda" if per_scheda else "Campi del settore"),
             "Doppio clic su un nome per cambiarlo.")
-    e_settore = QLineEdit(m.settore)
+    e_settore = QLineEdit(mostra(m.settore))
     e_settore.setPlaceholderText("Settore (es. Officina, Edilizia)")
     if not per_scheda:
         d.corpo.addWidget(e_settore)
-    e_scheda = QLineEdit(m.nome_scheda)
+    e_scheda = QLineEdit(nome_mostrato(m.nome_scheda))
     e_scheda.setPlaceholderText("Nome della scheda (es. Manutenzione auto)")
     d.corpo.addWidget(e_scheda)
 
@@ -141,7 +143,8 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
                         " QListWidget::item { padding:4px; }"
                         " QListWidget::item:selected { background:rgba(234,88,12,.35); }")
         for v in voci:
-            it = QListWidgetItem(v)
+            it = QListWidgetItem(mostra(v))
+            it.setData(Qt.ItemDataRole.UserRole, v)  # il nome nei dati
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
             l.addItem(it)
         riga.addWidget(l, 1)
@@ -178,7 +181,7 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
 
     l_campi = elenco("CAMPI IN ALTO (targa, km, indirizzo…)", m.campi, "Campo nuovo")
     l_colonne = elenco("COLONNE DELLE RIGHE (prima di quantità e prezzo)", m.colonne, "Colonna nuova")
-    e_quantita = QLineEdit(m.quantita)
+    e_quantita = QLineEdit(mostra(m.quantita))
     e_quantita.setPlaceholderText("Come si chiama la quantità (Quantità, Ore, Mq, Giorni…)")
     d.corpo.addWidget(e_quantita)
     anche = QCheckBox("Usali anche per le prossime schede")
@@ -187,18 +190,23 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
         d.corpo.addWidget(anche)
     esito = {"v": None}
 
+    def nei_dati(t, prima):
+        """Il nome da salvare: quello di prima se non è cambiato, altrimenti quello scritto."""
+        t = _nome_pulito(t)
+        return prima if prima and t == _nome_pulito(nome_mostrato(prima)) else originale(t)
+
     def nomi(l):
         out = []
         for i in range(l.count()):
-            t = _nome_pulito(l.item(i).text())
+            t = nei_dati(l.item(i).text(), l.item(i).data(Qt.ItemDataRole.UserRole))
             if t and t not in out:
                 out.append(t)
         return out
 
     def salva():
-        m.nome_scheda = _nome_pulito(e_scheda.text()) or "Scheda lavori"
-        m.settore = e_settore.text().strip() or m.nome_scheda
-        m.quantita = _nome_pulito(e_quantita.text()) or "Quantità"
+        m.nome_scheda = nei_dati(e_scheda.text(), m.nome_scheda) or "Scheda lavori"
+        m.settore = originale(e_settore.text().strip()) or m.nome_scheda
+        m.quantita = nei_dati(e_quantita.text(), m.quantita) or "Quantità"
         m.campi = nomi(l_campi)
         m.colonne = nomi(l_colonne) or ["Descrizione"]
         if not per_scheda or anche.isChecked():
@@ -226,11 +234,11 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
         p.append("<hr style='border:0; height:1px; background:#cbd5e1; color:#cbd5e1;'><br>")
     p += [
          "<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
-         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.titolo)}</div>",
-         f"<div style='font-size:10.5pt;'>Data: {giorno_scritto(s.data)}</div></td>"]
+         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.titolo_mostrato)}</div>",
+         f"<div style='font-size:10.5pt;'>{mostra('Data')}: {giorno_mostrato(s.data)}</div></td>"]
     if cliente.strip():
         p.append("<td valign='top' align='right'><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
-                 f"CLIENTE</div><div style='font-size:12pt; font-weight:bold;'>{e(cliente.strip())}</div>")
+                 f"{T('Cliente').upper()}</div><div style='font-size:12pt; font-weight:bold;'>{e(cliente.strip())}</div>")
         p += [f"<div style='font-size:9pt;'>{e(c.strip())}</div>" for c in contatti if c and c.strip()]
         p.append("</td>")
     p.append("</tr></table><hr style='border:0; height:2px; background:#ea580c; color:#ea580c;'>")
@@ -238,32 +246,34 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
     if campi:
         p.append("<table cellspacing='0' cellpadding='4'><tr>")
         p += [f"<td style='padding-right:18px'><div style='font-size:7pt; color:#64748b; font-weight:bold;'>"
-              f"{e(c.nome.upper())}</div><div style='font-size:11pt; font-weight:bold;'>{e(c.valore.strip())}</div></td>"
+              f"{e(mostra(c.nome).upper())}</div><div style='font-size:11pt; font-weight:bold;'>{e(c.valore.strip())}</div></td>"
               for c in campi]
         p.append("</tr></table><br>")
     # l'accettazione si stampa da riempire a penna: il problema del cliente, righe vuote, prezzi a zero in bianco
     acc = s.accettazione
     if acc:
-        p.append("<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>PROBLEMA RIFERITO DAL CLIENTE</div>"
+        p.append("<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
+                 f"{e(T('Problema riferito dal cliente').upper())}</div>"
                  "<table width='100%' cellspacing='0' cellpadding='8' style='border:1px solid #cbd5e1;'><tr>"
                  f"<td height='54' valign='top' style='font-size:10pt;'>{e(s.note.strip()).replace(chr(10), '<br>')}"
                  "</td></tr></table><br>"
-                 "<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>LAVORI E RICAMBI</div>")
+                 "<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
+                 f"{e(T('Lavori e ricambi').upper())}</div>")
 
     def prezzo(c):
-        return "" if acc and c == 0 else euro(c)
+        return "" if acc and c == 0 else euro_mostrato(c)
     p.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
              "<tr style='background:#f1f5f9; font-weight:bold;'>")
-    p += [f"<td>{e(c)}</td>" for c in s.colonne]
-    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>",
-          "<td align='right'>Importo</td></tr>"]
-    from tknote.scheda import numero_scritto
+    p += [f"<td>{e(mostra(c))}</td>" for c in s.colonne]
+    p += [f"<td align='right'>{e(mostra(s.nome_quantita))}</td>", f"<td align='right'>{e(T('Prezzo'))}</td>",
+          f"<td align='right'>{e(T('Importo'))}</td></tr>"]
+    from tknote.scheda import numero_mostrato
     for r in s.righe:
         if r.vuota:
             continue
         p.append("<tr>" + "".join(f"<td style='border-bottom:1px solid #cbd5e1'>{e(r.testi[k] if k < len(r.testi) else '')}"
                                   "</td>" for k in range(len(s.colonne))))
-        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_scritto(r.quante)}</td>",
+        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_mostrato(r.quante)}</td>",
               f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.prezzo)}</td>",
               f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.importo)}</td></tr>"]
     piene = sum(1 for r in s.righe if not r.vuota)
@@ -273,19 +283,20 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
     if acc and s.totale == 0:
         # senza prezzi il totale resta in bianco, da scrivere a penna
         p.append("</table><br><table width='100%'><tr><td></td><td width='240' style='border:1px solid #0f172a; "
-                 "font-size:14pt; font-weight:bold; padding:6px;'>&nbsp;Totale</td></tr></table>")
+                 f"font-size:14pt; font-weight:bold; padding:6px;'>&nbsp;{e(T('Totale'))}</td></tr></table>")
     else:
         p.append("</table><br><table width='100%'><tr><td align='right'>"
                  f"<span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
-                 f"&nbsp; Totale &nbsp;{euro(s.totale)} &nbsp;</span></td></tr></table>")
+                 f"&nbsp; {e(T('Totale'))} &nbsp;{euro_mostrato(s.totale)} &nbsp;</span></td></tr></table>")
     if not acc and s.note.strip():
-        p.append("<br><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>NOTE</div>"
+        p.append("<br><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
+                 f"{e(T('Note').upper())}</div>"
                  f"<div style='font-size:10pt;'>{e(s.note.strip()).replace(chr(10), '<br>')}</div>")
     if s.accettazione:
         # l'accettazione si firma: il cliente lascia il veicolo (o l'oggetto) per i lavori scritti sopra
         p.append("<br><br><br><table width='100%'><tr><td></td><td width='240' align='center'>"
                  "<div style='border-top:1px solid #0f172a;'>&nbsp;</div>"
-                 "<div style='font-size:8.5pt; color:#475569;'>Firma del cliente per accettazione</div></td></tr></table>")
+                 f"<div style='font-size:8.5pt; color:#475569;'>{e(T('Firma del cliente per accettazione'))}</div></td></tr></table>")
     piede = [f"IBAN {i['iban'].strip()}" if str(i.get("iban") or "").strip() else "", str(i.get("noteFooter") or "").strip()]
     p += [f"<br><div style='font-size:8.5pt; color:#475569;'>{e(r).replace(chr(10), '<br>')}</div>" for r in piede if r]
     p.append("</body></html>")
@@ -308,7 +319,7 @@ def pdf_scheda(s, percorso, cliente="", contatti=(), intestazione=None):
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
     printer.setOutputFileName(percorso)
-    printer.setDocName(s.titolo)
+    printer.setDocName(s.titolo_mostrato)
     _a4(printer)
     _documento(s, cliente, contatti, intestazione).print_(printer)
 
@@ -321,10 +332,11 @@ def _titoletto(t):
     return l
 
 
-def nome_file_scheda(s):
+def nome_file_scheda(s, dati=False):
     """Il nome del PDF: con il numero («Accettazione n. 12 AB123CD.pdf») resta lo stesso anche se si corregge, così il
-    PDF si sovrascrive; senza numero nome, oggetto e data come prima."""
-    pezzi = (s.titolo, s.oggetto) if s.numero.strip() else (s.nome, s.oggetto, giorno_scritto(s.data).replace("/", "-"))
+    PDF si sovrascrive; senza numero nome, oggetto e data come prima. dati=True: il nome in italiano, come lo scrive il telefono."""
+    pezzi = (s.titolo if dati else s.titolo_mostrato, s.oggetto) if s.numero.strip() else (
+        s.nome if dati else s.nome_mostrato, s.oggetto, giorno_scritto(s.data).replace("/", "-"))
     pezzi = [p for p in pezzi if p.strip()]
     return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', " ", " ".join(pezzi))).strip() + ".pdf"
 
@@ -343,7 +355,8 @@ def salva_pdf_scheda(ctx, nota, s):
     with tempfile.TemporaryDirectory() as tmp:
         f = os.path.join(tmp, nome)
         pdf_scheda(s, f, c.nome, [c.telefono, c.email, c.indirizzo], leggi_intestazione(ctx.impostazioni))
-        uguale = next((d for d in a.documenti_in(dove.id) if d.nome.lower() == nome.lower()), None)
+        uguale = next((d for d in a.documenti_in(dove.id) if d.nome.lower() in
+                       (nome.lower(), nome_file_scheda(s, dati=True).lower())), None)
         if uguale is not None:
             a.sostituisci_documento(uguale, f)
         else:
@@ -434,7 +447,7 @@ class PannelloScheda(QWidget):
         s = self.s
         svuota(self.l_testata)
         riga = QHBoxLayout()
-        t = QLabel(s.titolo.upper())
+        t = QLabel(s.titolo_mostrato.upper())
         t.setStyleSheet(f"color:{self.colore}; font-size:12px; font-weight:900; letter-spacing:1px; background:transparent;")
         riga.addWidget(t)
         riga.addStretch(1)
@@ -445,14 +458,14 @@ class PannelloScheda(QWidget):
         g.setVerticalSpacing(4)
         data = QDateEdit(QDate(s.data.year, s.data.month, s.data.day))
         campo_data(data)
-        data.setDisplayFormat("dd/MM/yyyy")
+        data.setDisplayFormat(formato_data_breve())
         data.setMinimumHeight(38)
         data.dateChanged.connect(self._data)
         voci = [("Data del lavoro", data)]
         for c in s.campi:
             e = QLineEdit(c.valore)
             e.textEdited.connect(lambda t, x=c: self._campo(x, t))
-            voci.append((c.nome, e))
+            voci.append((mostra(c.nome), e))
         for i, (nome, w) in enumerate(voci):
             r, k = divmod(i, 3)
             g.addWidget(_titoletto(nome), r * 2, k)
@@ -506,7 +519,7 @@ class PannelloScheda(QWidget):
     def _costruisci_righe(self):
         s = self.s
         svuota(self.griglia)
-        intest = s.colonne + [s.nome_quantita, "Prezzo €", "Importo"]
+        intest = [mostra(c) for c in s.colonne] + [mostra(s.nome_quantita), T("Prezzo €"), T("Importo")]
         for k, nome in enumerate(intest):
             l = _titoletto(nome)
             if k >= len(s.colonne):
@@ -526,7 +539,7 @@ class PannelloScheda(QWidget):
             p = QLineEdit(importo_nel_campo(r.prezzo))
             p.setFixedWidth(96)
             p.setAlignment(Qt.AlignmentFlag.AlignRight)
-            p.setPlaceholderText("0,00")
+            p.setPlaceholderText(decimale("0.00"))
             p.textEdited.connect(lambda t, x=r, w=p: self._prezzo(x, t, w))
             self.griglia.addWidget(p, i, len(s.colonne) + 1)
             imp = QLabel()
@@ -544,8 +557,8 @@ class PannelloScheda(QWidget):
 
     def _ridisegna(self):
         for r, l in self.importi:
-            l.setText(euro(r.importo))
-        self.l_totale.setText(euro(self.s.totale))
+            l.setText(euro_mostrato(r.importo))
+        self.l_totale.setText(euro_mostrato(self.s.totale))
         self.l_quante.setText(str(sum(1 for r in self.s.righe if not r.vuota)))
 
     # ── campi ──
@@ -608,7 +621,7 @@ class PannelloScheda(QWidget):
             return
         # i valori seguono il loro campo per nome; quelli dei campi tolti restano nelle note, mai persi
         vecchi = {c.nome: c.valore for c in s.campi}
-        persi = [f"{c.nome}: {c.valore.strip()}" for c in s.campi if c.nome not in m.campi and c.valore.strip()]
+        persi = [f"{mostra(c.nome)}: {c.valore.strip()}" for c in s.campi if c.nome not in m.campi and c.valore.strip()]
         for r in s.righe:
             r.testi = [r.testi[s.colonne.index(n)] if n in s.colonne and s.colonne.index(n) < len(r.testi) else ""
                        for n in m.colonne]
@@ -641,10 +654,10 @@ class PannelloScheda(QWidget):
     def stampa(self):
         try:
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-            printer.setDocName(self.s.titolo)
+            printer.setDocName(self.s.titolo_mostrato)
             _a4(printer)
             dlg = QPrintDialog(printer, self.ctx.finestra)
-            dlg.setWindowTitle(f"Stampa «{self.s.titolo}»")
+            dlg.setWindowTitle(T("Stampa «{0}»", self.s.titolo_mostrato))
             if dlg.exec() != QPrintDialog.DialogCode.Accepted:
                 return
             nome, contatti = self._cliente()
@@ -662,7 +675,8 @@ class PannelloScheda(QWidget):
         try:
             # la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
             aggiornato = salva_pdf_scheda(self.ctx, self.nota, self.s)
-            self.ctx.avvisa(f"PDF {'aggiornato' if aggiornato else 'salvato'} nella cartella di {c.nome}")
+            self.ctx.avvisa(T("PDF aggiornato nella cartella di {0}", c.nome) if aggiornato else
+                            T("PDF salvato nella cartella di {0}", c.nome))
         except Exception:  # noqa: BLE001
             avviso(self.ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
 
@@ -678,7 +692,7 @@ class PannelloScheda(QWidget):
         if k == "whatsapp":
             apri_url("https://api.whatsapp.com/send?text=" + quote(t))
         elif k == "email":
-            apri_url(f"mailto:?subject={quote(self.s.nome)}&body={quote(t.replace('*', ''))}")
+            apri_url(f"mailto:?subject={quote(self.s.nome_mostrato)}&body={quote(t.replace('*', ''))}")
         elif k == "copia":
             copia_testo(t)
             self.ctx.avvisa("Scheda copiata: incollala nel messaggio")
@@ -691,12 +705,14 @@ class PannelloScheda(QWidget):
             avviso(self.ctx.finestra, "Prima scrivi i prezzi: il conto parte dal totale della scheda.")
             return
         from tknote.dati import Nota
-        titolo = " ".join(p for p in (s.nome, s.oggetto, f"del {giorno_scritto(s.data)}") if p.strip())
-        gia = next((n for n in a.note_in(self.nota.cartella) if n.conto and n.titolo.strip() == titolo), None) \
+        titolo = " ".join(p for p in (s.nome_mostrato, s.oggetto, T("del {0}", giorno_mostrato(s.data))) if p.strip())
+        # il conto fatto dal telefono, o prima di cambiare lingua
+        in_italiano = " ".join(p for p in (s.nome, s.oggetto, f"del {giorno_scritto(s.data)}") if p.strip())
+        gia = next((n for n in a.note_in(self.nota.cartella) if n.conto and n.titolo.strip() in (titolo, in_italiano)), None) \
             if self.nota.cartella else None
         if gia is not None:
             if not conferma(self.ctx.finestra, "C'è già il conto di questa scheda",
-                            f"Aggiorno l'importo a {euro(s.totale)}?", "Aggiorna"):
+                            f"Aggiorno l'importo a {euro_mostrato(s.totale)}?", "Aggiorna"):
                 return
             c = Conto.da_testo(gia.testo)
             c.importo = s.totale
@@ -705,4 +721,5 @@ class PannelloScheda(QWidget):
         else:
             a.salva_nota(Nota(conto=True, cartella=self.nota.cartella, titolo=titolo, colore=self.nota.colore,
                               testo=Conto(importo=s.totale).testo))
-        self.ctx.avvisa(f"Conto da incassare di {euro(s.totale)} {'aggiornato' if gia else 'creato'} nella cartella")
+        self.ctx.avvisa(T("Conto da incassare di {0} aggiornato nella cartella", euro_mostrato(s.totale)) if gia else
+                        T("Conto da incassare di {0} creato nella cartella", euro_mostrato(s.totale)))

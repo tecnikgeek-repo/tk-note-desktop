@@ -18,6 +18,7 @@ from tknote.grafica import (ASPETTO_DOC, COLORI_NOTA, GRIGIO_500, NAVY, ROSSO, C
                             avviso, colore_nota, conferma, etichetta, ic, mini, riquadro_icona)
 from tknote.grafica import (Pagina, apri_url, card, casella_ricerca, colonne, info_riga, svuota,  # noqa: F401
                             titolo_card, titolo_sezione)
+from tknote.lingua import T, formato_data
 
 
 def copia_testo(t):
@@ -261,7 +262,7 @@ def dialogo_promemoria(parent, n):
         inizio = domani.replace(hour=9, minute=0, second=0, microsecond=0)
     quando = QDateTimeEdit(QDateTime(inizio.year, inizio.month, inizio.day, inizio.hour, inizio.minute, 0))
     campo_data(quando)
-    quando.setDisplayFormat("dddd d MMMM yyyy   HH:mm")
+    quando.setDisplayFormat(formato_data(ora=True))
     d.corpo.addWidget(quando)
     ripeti = QComboBox()
     ripeti.addItems(dati.RIPETI)
@@ -362,21 +363,21 @@ class CardNota(Cliccabile):
         if n.protetta:
             return "Contenuto protetto dal PIN"
         if n.scheda:
-            from tknote.conto import euro, giorno_scritto
+            from tknote.conto import euro_mostrato, giorno_mostrato
             from tknote.scheda import Scheda
             s = Scheda.da_testo(n.testo)
-            prima = " · ".join(x for x in ((s.nome if n.titolo.strip() else ""), s.oggetto, giorno_scritto(s.data)) if x)
-            return prima + (f"\nTotale {euro(s.totale)}" if s.totale else "")
+            prima = " · ".join(x for x in ((s.nome_mostrato if n.titolo.strip() else ""), s.oggetto, giorno_mostrato(s.data)) if x)
+            return prima + (f"\nTotale {euro_mostrato(s.totale)}" if s.totale else "")
         if n.conto:
-            from tknote.conto import Conto, euro, scadenza_breve
+            from tknote.conto import Conto, euro_mostrato, scadenza_breve
             c = Conto.da_testo(n.testo)
             fattura = f"Fattura n. {c.fattura}\n" if c.fattura else ""
             if c.saldato:
                 return fattura + "Saldato"
             if c.resta < 0:
-                return fattura + f"Pagato in più {euro(-c.resta)}"
+                return fattura + f"Pagato in più {euro_mostrato(-c.resta)}"
             da = c.aperte
-            return fattura + f"Resta da avere {euro(c.resta)}" + (f" · {scadenza_breve(da[0].giorno)}" if da else "")
+            return fattura + f"Resta da avere {euro_mostrato(c.resta)}" + (f" · {scadenza_breve(da[0].giorno)}" if da else "")
         massimo = 6 if griglia else 3
         if n.lista:
             righe = [r for r in n.righe if r.testo.strip()]
@@ -516,7 +517,7 @@ def azioni_nota(ctx, parent, n, pos=None):
     def copia():
         if n.protetta and not chiedi_pin(ctx.finestra, ctx.sicurezza):
             return
-        copia_testo("\n\n".join(t for t in (n.titolo, n.come_testo) if t.strip()))
+        copia_testo("\n\n".join(t for t in (n.titolo, n.testo_mostrato) if t.strip()))
         ctx.avvisa("Testo copiato")
 
     def archivia():

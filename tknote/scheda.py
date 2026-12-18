@@ -24,7 +24,8 @@ import json
 import re
 from datetime import date
 
-from tknote.conto import centesimi_da, euro, giorno_scritto
+from tknote.conto import centesimi_da, euro, euro_mostrato, giorno_mostrato, giorno_scritto
+from tknote.lingua import LINGUA, T, decimale, mostra, noti
 
 
 class Campo:
@@ -52,6 +53,11 @@ def numero_scritto(n):
     if n == round(n):
         return str(int(round(n)))
     return f"{n:.2f}".rstrip("0").replace(".", ",")
+
+
+def numero_mostrato(n):
+    """numero_scritto nella lingua del programma."""
+    return decimale(numero_scritto(n).replace(",", "."))
 
 
 def _arrotonda(x):
@@ -121,6 +127,17 @@ class Scheda:
         return f"{'Accettazione' if self.accettazione else self.nome.strip()} n. {self.numero.strip()}"
 
     @property
+    def nome_mostrato(self):
+        return nome_mostrato(self.nome)
+
+    @property
+    def titolo_mostrato(self):
+        """titolo nella lingua del programma."""
+        if not self.numero.strip():
+            return nome_mostrato(self.nome.strip())
+        return T("{0} n. {1}", mostra("Accettazione" if self.accettazione else self.nome.strip()), self.numero.strip())
+
+    @property
     def oggetto(self):
         """Il primo campo compilato (la targa, il dispositivo…): dice di cosa è la scheda."""
         return next((c.valore.strip() for c in self.campi if c.valore.strip()), "")
@@ -146,21 +163,21 @@ class Scheda:
 
     def riepilogo(self, cliente):
         """Il messaggio per il cliente (WhatsApp, email…). *…* = grassetto su WhatsApp."""
-        r = [f"*{_pulito(self.nome)}*"]
+        r = [f"*{nome_mostrato(_pulito(self.nome))}*"]
         if cliente.strip():
             r.append(cliente.strip())
-        r.append(f"Data: {giorno_scritto(self.data)}")
+        r.append(f"{mostra('Data')}: {giorno_mostrato(self.data)}")
         if self.numero.strip():
-            r.append(f"Numero: {self.numero.strip()}")
-        r += [f"{c.nome}: {c.valore.strip()}" for c in self.campi if c.valore.strip()]
+            r.append(f"{mostra('Numero')}: {self.numero.strip()}")
+        r += [f"{mostra(c.nome)}: {c.valore.strip()}" for c in self.campi if c.valore.strip()]
         r.append("")
         for x in self.righe:
             if x.vuota:
                 continue
             testi = " — ".join(t for t in x.testi if t.strip())
-            q = "" if x.quante == 1 else f"{numero_scritto(x.quante)} × {euro(x.prezzo)} = "
-            r.append(f"• {testi}: {q}{euro(x.importo)}")
-        r += ["", f"*Totale: {euro(self.totale)}*"]
+            q = "" if x.quante == 1 else f"{numero_mostrato(x.quante)} × {euro_mostrato(x.prezzo)} = "
+            r.append(f"• {testi}: {q}{euro_mostrato(x.importo)}")
+        r += ["", f"*{mostra('Totale')}: {euro_mostrato(self.totale)}*"]
         t = "\n".join(r)
         if self.note.strip():
             t += "\n\n" + self.note.strip()
@@ -321,3 +338,50 @@ def tutti_i_modelli(personali):
     per_id = {m.id: m for m in personali}
     pronti = {p.id for p in MODELLI_PRONTI}
     return [per_id.get(p.id) or p.copia() for p in MODELLI_PRONTI] + [m for m in personali if m.id not in pronti]
+
+
+# ── nella lingua del programma ──
+# Nei dati i nomi dei settori, dei campi e delle colonne restano in italiano (li leggono il telefono e tk-clienti, e
+# così «Targa» è lo stesso campo ovunque): si traducono quando si mostrano, si stampano o si mandano al cliente.
+
+noti("Scheda lavori", "Accettazione", "Codice", "Descrizione", "Quantità", "Prezzo", "Data", "Numero", "Righe",
+     "Totale", "Note", "Generico", "Oggetto", "Officina e autoricambi", "Manutenzione auto", "Targa", "Modello",
+     "Km", "Moto e scooter", "Manutenzione moto", "Gommista", "Scheda pneumatici", "Misura gomme", "Carrozzeria",
+     "Scheda carrozzeria", "Colore", "Ore", "Mezzi pesanti e agricoli", "Manutenzione mezzo", "Targa o matricola",
+     "Ore motore", "Nautica", "Manutenzione barca", "Nome barca", "Motore", "Biciclette", "Scheda bici", "Telaio",
+     "Edilizia", "Scheda cantiere", "Cantiere", "Indirizzo", "Lavorazione", "Unità", "Idraulica",
+     "Scheda intervento", "Impianto", "Impianti elettrici", "Caldaie e climatizzatori", "Manutenzione impianto",
+     "Marca e modello", "Matricola", "Imbianchino e cartongesso", "Locali", "Mq", "Falegnameria e serramenti",
+     "Misure", "Giardinaggio", "Scheda verde", "Superficie", "Pulizie", "Scheda servizio", "Servizio",
+     "Traslochi e trasporti", "Scheda trasporto", "Da", "A", "Mezzo", "Informatica", "Scheda assistenza",
+     "Dispositivo", "Numero di serie", "Telefoni ed elettronica", "Scheda riparazione", "IMEI o seriale", "Difetto",
+     "Elettrodomestici", "Apparecchio", "Alimentari e forniture", "Ordine / consegna", "Consegna il", "Prodotto",
+     "Ristorazione e catering", "Scheda evento", "Evento", "Persone", "Portata", "Parrucchiere ed estetica",
+     "Scheda trattamento", "Trattamento", "Servizio o prodotto", "Animali (toelettatura, veterinario)",
+     "Scheda animale", "Nome", "Razza", "Peso", "Noleggio", "Scheda noleggio", "Dal", "Al", "Giorni")
+
+
+def nome_mostrato(nome):
+    """«Accettazione · Manutenzione auto» e gli altri nomi delle schede."""
+    prima, _, dopo = nome.partition(" · ")
+    return f"{mostra(prima)} · {mostra(dopo)}" if dopo else mostra(nome)
+
+
+def testo_tradotto(t):
+    """Il testo di una scheda nella lingua del programma, da mostrare o copiare."""
+    if LINGUA == "it" or not (t or "").strip():
+        return t
+    s = Scheda.da_testo(t)
+    righe = [s.nome_mostrato, f"{mostra('Data')}: {giorno_mostrato(s.data)}"]
+    if s.numero.strip():
+        righe.append(f"{mostra('Numero')}: {s.numero.strip()}")
+    righe += [f"{mostra(c.nome)}: {c.valore}" for c in s.campi]
+    righe.append("")
+    for r in s.righe:
+        if not r.vuota:
+            righe.append("• " + " | ".join([x for x in r.testi if x.strip()] + [f"{r.quantita} × {euro_mostrato(r.prezzo)}"])
+                         + f" → {euro_mostrato(r.importo)}")
+    righe += ["", f"{mostra('Totale')}: {euro_mostrato(s.totale)}"]
+    if s.note.strip():
+        righe += ["", s.note.strip()]
+    return "\n".join(righe)

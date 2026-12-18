@@ -6,6 +6,7 @@ La finestra principale offre: accesso, impostazioni (value/setValue), regista, _
 from . import APP_NAME
 from .grafica import avviso, chiedi_testo, conferma, scegli
 from .sincro import Drive, Frase, ha_permesso_cartella
+from tknote.lingua import T
 
 
 def cartella_attuale(imp):
@@ -183,7 +184,7 @@ def scegli_cartella(win):
     if s is None or s[0] == attuale:
         return
     v, nomi = s[0], {s[0]: s[1]}
-    dove = f"nella cartella «{nomi[v]}»" if v else "nello spazio nascosto delle app"
+    dove = T("nella cartella «{0}»", nomi[v]) if v else T("nello spazio nascosto delle app")
     if not conferma(win, "Spostare i dati?",
                     f"Questo computer carica tutto {dove} e poi toglie i file dal posto di prima. Gli altri telefoni e "
                     "computer collegati la seguono da soli alla prossima sincronizzazione: tienili aggiornati "

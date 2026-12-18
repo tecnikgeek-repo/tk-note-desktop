@@ -11,10 +11,11 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QHBoxLayout, QLabel, QLine
 
 from tknote.campi_cliente import (leggi_campi, leggi_intestazione, leggi_mezzi, nome_mezzo, salva_intestazione,
                                   salva_mezzo, scrivi_campi, scrivi_mezzi, chiave_mezzo, dato_della_visita)
-from tknote.conto import giorno_scritto
+from tknote.conto import giorno_mostrato
 from tknote.dati import Cartella, Nota
 from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
-from tknote.scheda import Campo, RigaScheda, Scheda
+from tknote.lingua import T, mostra, originale, plurale
+from tknote.scheda import nome_mostrato, Campo, RigaScheda, Scheda
 
 
 def _chiave(s):
@@ -37,10 +38,15 @@ def campi_da_mostrare(imp, campi):
     return l
 
 
-def titolo_dati(imp):
+def _vetture(imp):
+    """Vero se il settore lavora sulle auto: si parla di vetture, altrimenti di «altri dati»."""
     from tknote.scheda_ui import modello_scelto
     m = modello_scelto(imp)
-    return "Vettura" if m and m.icona == "auto" else "Altri dati"
+    return bool(m and m.icona == "auto")
+
+
+def titolo_dati(imp):
+    return T("Vettura") if _vetture(imp) else T("Altri dati")
 
 
 class EditorCampi(QWidget):
@@ -71,12 +77,12 @@ class EditorCampi(QWidget):
         for c in self.campi:
             r = QHBoxLayout()
             r.setSpacing(6)
-            nome = QLabel(c.nome)
+            nome = QLabel(mostra(c.nome))
             nome.setMinimumWidth(110)
             nome.setStyleSheet("font-weight:700;")
             r.addWidget(nome)
             e = QLineEdit(c.valore)
-            e.setPlaceholderText(c.nome)
+            e.setPlaceholderText(mostra(c.nome))
             e.textChanged.connect(lambda t, x=c: setattr(x, "valore", t))
             r.addWidget(e, 1)
             r.addWidget(mini("altro", "Rinomina o togli", lambda _=False, x=c: self._menu(x), "#cbd5e1", "ghost"))
@@ -88,7 +94,7 @@ class EditorCampi(QWidget):
 
     def _aggiungi(self):
         t = chiedi_testo(self.window(), "Nuovo dato", "", "Nome del dato (es. Telaio, Colore)")
-        t = (t or "").replace(":", " ").strip()
+        t = originale((t or "").replace(":", " ").strip())
         if t and not any(_chiave(c.nome) == _chiave(t) for c in self.campi):
             self.campi.append(Campo(t))
             self.ridisegna()
@@ -97,10 +103,10 @@ class EditorCampi(QWidget):
         from tknote.comuni import _menu
 
         def rinomina():
-            t = chiedi_testo(self.window(), "Rinomina il dato", c.nome, "Nome del dato")
+            t = chiedi_testo(self.window(), "Rinomina il dato", mostra(c.nome), "Nome del dato")
             t = (t or "").replace(":", " ").strip()
-            if t:
-                c.nome = t
+            if t and t != mostra(c.nome):
+                c.nome = originale(t)
                 self.ridisegna()
 
         def togli():
@@ -156,10 +162,10 @@ def scegli_cliente(ctx, titolo):
     """Elenco dei clienti con la ricerca (nome, telefono, targa). Ritorna il cliente o None."""
     from PySide6.QtWidgets import QListWidget, QListWidgetItem
     d = TkDialog(ctx.finestra, 520)
-    d.testa(None, titolo, "Di quale cliente? Poi scegli la vettura." if titolo_dati(ctx.impostazioni) == "Vettura"
+    d.testa(None, titolo, "Di quale cliente? Poi scegli la vettura." if _vetture(ctx.impostazioni)
             else "Di quale cliente?")
     cerca = QLineEdit()
-    cerca.setPlaceholderText("Cerca per nome, telefono o targa" if titolo_dati(ctx.impostazioni) == "Vettura"
+    cerca.setPlaceholderText("Cerca per nome, telefono o targa" if _vetture(ctx.impostazioni)
                              else "Cerca per nome o telefono")
     d.corpo.addWidget(cerca)
     elenco = QListWidget()
@@ -205,7 +211,7 @@ def scheda_di_un_cliente(ctx):
     m = modello_per_nuova(ctx)
     if m is None:
         return
-    c = scegli_cliente(ctx, m.nome_scheda)
+    c = scegli_cliente(ctx, nome_mostrato(m.nome_scheda))
     if c is not None:
         ctx.nuova_scheda(c.id)
 
@@ -248,7 +254,7 @@ def lavori_sul_mezzo(archivio, c, mezzo):
 def descrivi_lavoro(s):
     """«15/12/2026 · Manutenzione auto n. 3 — Tagliando, Controllo freni»: una riga dei lavori già fatti."""
     righe = ", ".join(" ".join(t.strip() for t in r.testi if t.strip()) for r in s.righe if not r.vuota)
-    return f"{giorno_scritto(s.data)} · {s.titolo}" + (f" — {righe}" if righe else "")
+    return f"{giorno_mostrato(s.data)} · {s.titolo_mostrato}" + (f" — {righe}" if righe else "")
 
 
 def lavori_precedenti(archivio, nota, s):
@@ -355,7 +361,7 @@ def scheda_da_accettazione(ctx, acc, dove=None):
 
 
 def titolo_mezzi(imp):
-    return "Vetture" if titolo_dati(imp) == "Vettura" else "Altri dati"
+    return T("Vetture") if _vetture(imp) else T("Altri dati")
 
 
 def scheda_da_mezzo(ctx, c, mezzo, m, dove=None):
@@ -383,14 +389,14 @@ def modifica_mezzo(ctx, c, indice=None):
     mezzi = leggi_mezzi(c.campi)
     vecchia = mezzi[indice] if indice is not None and indice < len(mezzi) else None
     d = TkDialog(ctx.finestra, 520)
-    d.testa(None, titolo_dati(imp) if vecchia else f"Nuova {titolo_dati(imp).lower()}", c.nome)
+    d.testa(None, titolo_dati(imp) if vecchia else T("Nuova vettura") if _vetture(imp) else T("Altri dati"), c.nome)
     area, v = _area(d)
     editor = EditorCampi(campi_da_mostrare(imp, scrivi_campi(vecchia) if vecchia else ""))
     v.addWidget(editor)
     if vecchia:
         fatti = lavori_sul_mezzo(a, c, vecchia)
         if fatti:
-            st = etichetta("Lavori già fatti:\n" + "\n".join(f"{giorno_scritto(s.data)} · {s.titolo}" for _, s in fatti[:8]),
+            st = etichetta("Lavori già fatti:\n" + "\n".join(f"{giorno_mostrato(s.data)} · {s.titolo_mostrato}" for _, s in fatti[:8]),
                            "sotto")
             st.setWordWrap(True)
             v.addWidget(st)
@@ -424,7 +430,7 @@ def archivio_mezzi(ctx, c):
     from tknote.grafica import conferma
     a, imp = ctx.archivio, ctx.impostazioni
     d = TkDialog(ctx.finestra, 600)
-    d.testa(None, f"{titolo_mezzi(imp)} di {c.nome}", "Le scegli nell'accettazione e nelle schede dei lavori.")
+    d.testa(None, f"{titolo_mezzi(imp)} · {c.nome}", "Le scegli nell'accettazione e nelle schede dei lavori.")
     area, v = _area(d)
     area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
@@ -435,14 +441,14 @@ def archivio_mezzi(ctx, c):
                 it.widget().deleteLater()
         mezzi = leggi_mezzi(a.cartella(c.id).campi)
         if not mezzi:
-            v.addWidget(etichetta(f"Nessuna {titolo_dati(imp).lower()}: aggiungila qui sotto.", "sotto"))
+            v.addWidget(etichetta(T("Nessuna vettura: aggiungila qui sotto.") if _vetture(imp) else
+                                  T("Nessun dato: aggiungilo qui sotto."), "sotto"))
         for i, m_ in enumerate(mezzi):
             r = QWidget()
             h = QHBoxLayout(r)
             h.setContentsMargins(0, 0, 0, 0)
             quanti = len(lavori_sul_mezzo(a, c, m_))
-            n_ = QLabel(f"{nome_mezzo(m_)}\n" + ("nessun lavoro" if quanti == 0 else "1 lavoro" if quanti == 1
-                                                 else f"{quanti} lavori"))
+            n_ = QLabel(f"{nome_mezzo(m_)}\n" + (plurale(quanti, "lavoro", "lavori") if quanti else T("nessun lavoro")))
             n_.setStyleSheet("font-weight:700; color:#fff;")
             n_.setWordWrap(True)
             n_.setMinimumWidth(80)
@@ -505,8 +511,8 @@ def accettazione(ctx, cartella=None, dove=None):
             spiega_numero.setText("Una nuova ha il numero dopo l'ultimo. Lo stesso numero di una già fatta la corregge.")
             return
         cl = cliente_di(a, x[0].cartella) or (a.cartella(x[0].cartella) if x[0].cartella else None)
-        spiega_numero.setText(f"C'è già l'accettazione n. {numero.text().strip()}{' di ' + cl.nome if cl else ''}: "
-                              "salvando la correggi (si sovrascrive, PDF compreso).")
+        spiega_numero.setText(T("C'è già l'accettazione n. {0}: salvando la correggi (si sovrascrive, PDF compreso).",
+                                numero.text().strip() + (f" ({cl.nome})" if cl else "")))
         if stato.get("caricata") != x[0].id:
             stato["caricata"] = x[0].id
             carica_accettazione(cl, x[1])
@@ -699,8 +705,8 @@ def accettazione(ctx, cartella=None, dove=None):
         except Exception:  # noqa: BLE001
             pass  # il PDF si rifà dalla scheda («Salva il PDF nella cartella»)
         esito["nota"] = n
-        esito["frase"] = f"Accettazione n. {num} {'corretta' if gia else 'salvata'} nella cartella di {c.nome}, " \
-                         "con il PDF"
+        esito["frase"] = T("Accettazione n. {0} corretta nella cartella di {1}, con il PDF", num, c.nome) if gia else \
+            T("Accettazione n. {0} salvata nella cartella di {1}, con il PDF", num, c.nome)
         d.accept()
     _altezza(area, ctx.finestra)
     d.pulsanti([("Annulla", "ghost", d.reject), ("Salva l'accettazione", "accento", salva)])
@@ -708,7 +714,7 @@ def accettazione(ctx, cartella=None, dove=None):
     d.exec()
     n = esito["nota"]
     if n is not None:
-        ctx.avvisa(esito.get("frase") or "Accettazione salvata nella cartella del cliente")
+        ctx.avvisa(esito.get("frase") or T("Accettazione salvata nella cartella del cliente"))
         ctx.apri_nota(n)
     return n
 

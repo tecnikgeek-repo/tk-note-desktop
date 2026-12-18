@@ -16,6 +16,7 @@ from tknote.dati import RigaLista
 from tknote.grafica import (ASPETTO_DOC, COLORI_NOTA, GRIGIO_500, NAVY, LayoutFluido, StatoVuoto, colore_nota,
                             etichetta, ic, mini, pulsante, scelta)
 from tknote.link import AZIONI, ICONE, trova_collegamenti
+from tknote.lingua import T
 
 
 class Foglio(QFrame):
@@ -335,12 +336,12 @@ class EditorNota(Pagina):
         if self.n.id == 0 and (not self._toccata or self._niente_da_salvare()):
             self._butta()  # aperta e richiusa senza scrivere niente
             return
-        nome = self.scheda.titolo if self.scheda is not None else "conto da incassare"
-        la = "la" if self.scheda is not None else "lo"
+        nome = f"«{self.scheda.titolo_mostrato}»" if self.scheda is not None else T("il conto da incassare")
         # chiusa con Esc = si tiene: un lavoro scritto non si butta per sbaglio
         if scelta(self.ctx.finestra, f"Salvare {nome}?",
-                  f"Se era solo una prova, premi «Non salvare» e non resta niente. Se {la} salvi, {la} ritrovi "
-                  + ("nella cartella." if self.n.cartella else "fra le note."),
+                  T("Se era solo una prova, premi «Non salvare» e non resta niente. Se salvi, resta nella cartella.")
+                  if self.n.cartella else
+                  T("Se era solo una prova, premi «Non salvare» e non resta niente. Se salvi, resta fra le note."),
                   [("Non salvare", "ghost"), ("Salva", "accento")]) == 0:
             self._butta()
 
@@ -371,7 +372,7 @@ class EditorNota(Pagina):
         n, a = self.n, self.ctx.archivio
         _, fondo, striscia = colore_nota(n.colore)
         self.foglio.colori(fondo, striscia)
-        tipo = (self.scheda.nome if self.scheda else "Scheda lavori") if n.scheda else \
+        tipo = (self.scheda.nome_mostrato if self.scheda else "Scheda lavori") if n.scheda else \
             ("Conto da incassare" if n.conto else ("Lista" if n.lista else "Nota"))
         self.l_titolo.setText(tipo + ("  ·  fatta" if n.fatta else ""))
         dove = a.nome_percorso(n.cartella) if n.cartella else "Note"
@@ -487,7 +488,7 @@ class EditorNota(Pagina):
 
     def _copia(self):
         self._leggi()
-        copia_testo("\n\n".join(t for t in (self.n.titolo, self.n.come_testo) if t.strip()))
+        copia_testo("\n\n".join(t for t in (self.n.titolo, self.n.testo_mostrato) if t.strip()))
         self.ctx.avvisa("Testo copiato")
 
     def _trasforma(self):
@@ -918,7 +919,7 @@ class Lettore(Pagina):
             if self._trovati:
                 self._attuale = 0
         self.l_trovati.setText("" if not q else ("Nessun risultato" if not self._trovati else
-                                                 f"1 di {len(self._trovati)}"))
+                                                 T("{0} di {1}", 1, len(self._trovati))))
         self._colora(tutto=True)
 
     def _vai(self, verso):
@@ -929,7 +930,7 @@ class Lettore(Pagina):
             return
         prima = self._attuale
         self._attuale = (self._attuale + verso) % len(self._trovati)
-        self.l_trovati.setText(f"{self._attuale + 1} di {len(self._trovati)}")
+        self.l_trovati.setText(T("{0} di {1}", self._attuale + 1, len(self._trovati)))
         self._colora(tutto=False, prima=prima)
 
     def _colora(self, tutto, prima=-1):

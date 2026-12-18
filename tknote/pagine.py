@@ -17,9 +17,10 @@ from tknote.grafica import (COLORI_NOTA, NAVY, Cliccabile, StatoVuoto, avviso, c
                             mini, pulsante, riquadro_icona)
 from tknote.grafica import card, colonne, descrizione, info_riga, titolo_card
 from tknote import tk_coppia_nuvola as nuvola
+from tknote.sincro import RICOLLEGA
 from tknote.grafica import ROSSO
 from tknote.link import url_mappa
-from tknote.lingua import T
+from tknote.lingua import LINGUA, QT, T, giorno_mese, mostra
 
 
 def _vista_griglia(ctx):
@@ -106,7 +107,7 @@ class PaginaNote(Pagina):
         if self.solo_oggi and n_oggi:
             # all'apertura: solo gli appuntamenti di oggi
             svuota(self.pastiglie)
-            self.l_sotto.setText("Oggi: " + quanti(n_oggi, "appuntamento", "appuntamenti"))
+            self.l_sotto.setText(T("Oggi: {0}", quanti(n_oggi, "appuntamento", "appuntamenti")))
             self.corpo.addWidget(riquadro_oggi(self.ctx, tutte + a.archiviate))
             r = QHBoxLayout()
             r.addWidget(pulsante(f"Tutte le note ({len(tutte)})", self.tutte, "nota"))
@@ -122,11 +123,6 @@ class PaginaNote(Pagina):
                                                                     "qui in alto (Ctrl+N)."))
             return
         self.corpo.addWidget(ElencoNote(self.ctx, note, _vista_griglia(self.ctx)))
-
-
-_GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
-_MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
-                "ottobre", "novembre", "dicembre"]
 
 
 def riquadro_oggi(ctx, note):
@@ -157,7 +153,7 @@ def riquadro_oggi(ctx, note):
     t = QLabel("Oggi")
     t.setStyleSheet(f"color:{NAVY}; font-size:16px; font-weight:800; background:transparent; border:none;")
     h.addWidget(t)
-    d = QLabel(f"{_GIORNI[g.weekday()]} {g.day} {_MESI_LUNGHI[g.month - 1]}")
+    d = QLabel(giorno_mese(g, settimana=True))
     d.setStyleSheet("color:#64748b; font-size:13px; background:transparent; border:none;")
     h.addWidget(d)
     h.addStretch(1)
@@ -196,13 +192,13 @@ def nuova_cartella(ctx, padre=None, cliente=False):
 class PaginaCartelle(Pagina):
     def __init__(self, ctx):
         super().__init__(ctx, "Cartelle")
-        from tknote.accettazione import accettazione, scheda_di_un_cliente, titolo_dati
+        from tknote.accettazione import accettazione, scheda_di_un_cliente, _vetture
         self.azioni.addWidget(pulsante("Accettazione", lambda: accettazione(ctx), "preventivo",
                                        tip="Arriva un cliente: i suoi dati e i lavori richiesti, la cartella nasce da sola"))
         # dritti alla scheda dei lavori («Manutenzione auto» per l'officina), senza passare dalla cartella del cliente
         self.b_scheda = pulsante(_nome_scheda(ctx), lambda: scheda_di_un_cliente(ctx), "attrezzi",
                                  tip="La scheda dei lavori: scegli il cliente e la sua vettura"
-                                 if titolo_dati(ctx.impostazioni) == "Vettura" else "La scheda dei lavori di un cliente")
+                                 if _vetture(ctx.impostazioni) else "La scheda dei lavori di un cliente")
         self.azioni.addWidget(self.b_scheda)
         self.azioni.addWidget(pulsante("Nuovo cliente", lambda: nuova_cartella(ctx, cliente=True), "persona"))
         self.azioni.addWidget(pulsante("Nuova cartella", lambda: nuova_cartella(ctx), "cartella", "accento", "#ffffff"))
@@ -396,7 +392,7 @@ class PaginaCalendario(Pagina):
         sv.setContentsMargins(10, 10, 10, 10)
         from tknote.grafica import CalendarioTk
         self.cal = CalendarioTk()
-        self.cal.setLocale(QLocale(QLocale.Language.Italian, QLocale.Country.Italy))
+        self.cal.setLocale(QLocale(QT[LINGUA]))
         self.cal.setMinimumSize(420, 380)
         self.cal.selectionChanged.connect(self.aggiorna)
         self.cal.currentPageChanged.connect(lambda *_: self._segna_giorni())
@@ -445,9 +441,8 @@ class PaginaCalendario(Pagina):
         self._segna_giorni()
         g = self.cal.selectedDate().toPython()
         oggi = date.today()
-        nome = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"][g.weekday()]
-        self.l_giorno.setText(("Oggi, " if g == oggi else "") + f"{nome} {g.day} {dati.MESI_LUNGHI[g.month - 1]}"
-                              + (f" {g.year}" if g.year != oggi.year else ""))
+        nome = giorno_mese(g, anno=g.year != oggi.year, settimana=True)
+        self.l_giorno.setText(T("Oggi, {0}", nome) if g == oggi else nome)
         svuota(self.elenco)
         note = [n for n in self.ctx.archivio.note if dati.scade_il(n, g)]  # prima le rate, che non hanno un orario
         note += sorted((n for n in self.ctx.archivio.note if dati.cade_il(n, g) and n not in note),
@@ -502,7 +497,7 @@ class PaginaCerca(Pagina):
         cartelle = sorted((c for c in a.cartelle if c.cestinata == 0 and
                            trova(c.nome, c.telefono, c.email, c.indirizzo)), key=lambda c: c.nome.lower())
         note = dati.ordina([n for n in a.note + a.archiviate
-                            if trova(n.titolo, "" if n.protetta else n.come_testo)], "modifica")
+                            if trova(n.titolo, "" if n.protetta else n.come_testo, "" if n.protetta else n.testo_mostrato)], "modifica")
         doc = sorted((d for d in a.documenti if trova(d.nome)), key=lambda d: d.nome.lower())
         tot = len(cartelle) + len(note) + len(doc)
         self.l_sotto.setText("Nessun risultato" if not tot else quanti(tot, "risultato", "risultati"))
@@ -676,9 +671,9 @@ class PaginaImpostazioni(Pagina):
             v.addWidget(info_riga("Ultima volta", nuvola.data_ora_coppia(ultima) if ultima else "—"))
             altri, ultimo = int(imp.value("altri", -1)), int(imp.value("ultimo_altri", 0) or 0)
             v.addWidget(info_riga("Altri dispositivi", "—" if altri < 0 else
-                                  "nessuno: collega gli altri con la stessa email" if altri == 0 else
-                                  f"{altri}" + (f", ultimo invio {nuvola.data_ora_coppia(ultimo)}" if ultimo else "")))
-            if reg.esito.startswith("Ricollega"):
+                                  T("nessuno: collega gli altri con la stessa email") if altri == 0 else
+                                  T("{0}, ultimo invio {1}", altri, nuvola.data_ora_coppia(ultimo)) if ultimo else f"{altri}"))
+            if reg.esito in RICOLLEGA:
                 v.addWidget(pulsante("Ricollega Google Drive", self._collega, "esci", "accento", "#ffffff"))
             b = QHBoxLayout()
             b.setSpacing(8)
@@ -718,20 +713,20 @@ class PaginaImpostazioni(Pagina):
             scelta_lingua.addItem(nome, codice)
         scelta_lingua.setCurrentIndex(max(0, scelta_lingua.findData(lingua.scelta())))
         scelta_lingua.currentIndexChanged.connect(lambda: self._lingua(scelta_lingua.currentData()))
-        self._voce(v, "sito", "Lingua di tk-note", "Automatica = la stessa di Windows", destra=scelta_lingua)
+        self._voce(v, "sito", "Lingua di tk-note", "Automatica = la stessa del computer", destra=scelta_lingua)
         # Schede lavori
         from tknote.scheda import MODELLI_PRONTI, Modello
         from tknote.scheda_ui import modello_scelto
         v = self._card(dx, "Schede lavori", "attrezzi", "Le schede dei lavori con i campi del tuo settore, da stampare "
                                                          "o mandare in PDF.")
         m = modello_scelto(imp)
-        self._voce(v, "attrezzi", f"Settore: {m.settore if m else 'da scegliere'}",
+        self._voce(v, "attrezzi", T("Settore: {0}", mostra(m.settore) if m else T("da scegliere")),
                    "I campi già pronti per le schede nuove", self._settore)
         from tknote.accettazione import la_tua_attivita
         from tknote.campi_cliente import leggi_intestazione
         nome_att = leggi_intestazione(imp).get("ragioneSociale") or "Intestazione delle stampe da compilare"
         self._voce(v, "valigetta", "La tua attività", nome_att, lambda: la_tua_attivita(self.ctx) and self.aggiorna())
-        self._voce(v, "modifica", "Campi del settore", " · ".join([m.nome_scheda] + m.campi) if m else None,
+        self._voce(v, "modifica", "Campi del settore", " · ".join(mostra(x) for x in [m.nome_scheda] + m.campi) if m else None,
                    self._campi_settore)
         if m and any(x.id == m.id for x in Modello.leggi(imp.value("modelli_personali", "[]"))):
             pronto = any(p.id == m.id for p in MODELLI_PRONTI)

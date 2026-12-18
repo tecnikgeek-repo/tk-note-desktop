@@ -158,7 +158,7 @@ def giorno_mese(d, anno=False, settimana=False):
         return (giorno_settimana(d.weekday()) + " " + t) if settimana else t
     if settimana:
         m = mese(d.month, True)
-        t = f"{m} {d.day}" if LINGUA == "en" else f"{d.day} {m}"
+        t = f"{d.day} {m}"
         if LINGUA == "es":
             t = f"{d.day} de {m}"
         return giorno_settimana(d.weekday()) + (", " if LINGUA in ("en", "ru") else " ") + t + \
@@ -175,7 +175,7 @@ def data(giorno=None):
         giorno = time.localtime()
     elif isinstance(giorno, date):
         giorno = giorno.timetuple()
-    return time.strftime({"en": "%d/%m/%Y", "zh": "%Y-%m-%d", "ru": "%d.%m.%Y"}.get(LINGUA, "%d/%m/%Y"), giorno)
+    return time.strftime({"en": "%d %b %Y", "zh": "%Y-%m-%d", "ru": "%d.%m.%Y"}.get(LINGUA, "%d/%m/%Y"), giorno)
 
 
 def decimale(testo):
@@ -183,7 +183,49 @@ def decimale(testo):
     return testo if LINGUA in ("en", "zh") else testo.replace(".", ",")
 
 
+_NOTI = {}
+
+
 def noti(*testi):
     """Elenco dei testi che arrivano dai dati (nomi dei campi delle schede, intestazioni dei conti…) e che mostra()
     sa tradurre: tests/prova_lingue.py controlla che ognuno abbia la traduzione."""
+    _NOTI.update(dict.fromkeys(testi))
     return testi
+
+
+def originale(testo):
+    """Il contrario di mostra(): «Number plate» scritto dall'utente → «Targa», il nome che sta nei dati e che capiscono
+    anche tk-clienti e il telefono. Un nome che non conosciamo resta com'è."""
+    if LINGUA == "it" or not testo:
+        return testo
+    t = testo.strip().lower()
+    return next((x for x in _NOTI if mostra(x).lower() == t), testo)
+
+
+def plurale(n, uno, tanti):
+    """«1 nota», «3 note». Nel catalogo la voce è «nota|note», con le forme di ogni lingua separate da «|»:
+    due in inglese, francese e spagnolo, tre in russo (1, 2-4, 5), una in cinese."""
+    forme = [uno, tanti]
+    if LINGUA != "it":
+        forme = (_TESTI.get(f"{uno}|{tanti}") or f"{uno}|{tanti}").split("|")
+    if len(forme) == 1:
+        i = 0
+    elif len(forme) == 3:
+        i = 0 if n % 10 == 1 and n % 100 != 11 else 1 if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else 2
+    else:
+        i = 0 if n == 1 or (n == 0 and LINGUA == "fr") else 1
+    return f"{n} {forme[i]}"
+
+
+def formato_data(prima="", ora=False):
+    """Il formato di QDateEdit: «venerdì 5 dicembre 2026» nella lingua del programma, con una scritta davanti."""
+    f = {"zh": "yyyy年M月d日 dddd", "ru": "dddd, d MMMM yyyy", "en": "dddd, d MMMM yyyy",
+         "es": "dddd d 'de' MMMM 'de' yyyy"}.get(LINGUA, "dddd d MMMM yyyy")
+    if ora:
+        f += "   HH:mm"
+    return "'" + prima.replace("'", "''") + "' " + f if prima else f
+
+
+def formato_data_breve():
+    """Come data(), per QDateEdit."""
+    return {"en": "dd MMM yyyy", "zh": "yyyy-MM-dd", "ru": "dd.MM.yyyy"}.get(LINGUA, "dd/MM/yyyy")

@@ -18,6 +18,8 @@ import time
 import zipfile
 from datetime import datetime, timedelta
 
+from tknote.lingua import T, decimale, giorno_mese, plurale
+
 NOME_DATABASE = "tk_note.db"
 
 
@@ -75,7 +77,7 @@ class RigaLista:
         self.testo, self.fatta = testo, fatta
 
 
-RIPETI = ["Una volta sola", "Ogni giorno", "Ogni settimana", "Ogni mese", "Ogni anno"]
+RIPETI = [T("Una volta sola"), T("Ogni giorno"), T("Ogni settimana"), T("Ogni mese"), T("Ogni anno")]
 MAI, GIORNO, SETTIMANA, MESE, ANNO = range(5)
 
 
@@ -108,15 +110,27 @@ class Nota:
         return self.testo
 
     @property
+    def testo_mostrato(self):
+        """come_testo con le scritte fisse dei conti e delle schede nella lingua del programma (nei dati restano in
+        italiano, come le leggono il telefono e tk-clienti)."""
+        if self.conto:
+            from tknote.conto import testo_tradotto
+            return testo_tradotto(self.testo)
+        if self.scheda:
+            from tknote.scheda import testo_tradotto
+            return testo_tradotto(self.testo)
+        return self.come_testo
+
+    @property
     def nome_visibile(self):
         """Titolo da mostrare: quello scritto, altrimenti la prima riga (mai quella di una nota protetta)."""
         if self.titolo.strip():
             return self.titolo.strip()
         if self.protetta:
-            return "Nota protetta"
-        t = "\n".join(r.testo for r in self.righe) if self.lista else self.testo
+            return T("Nota protetta")
+        t = "\n".join(r.testo for r in self.righe) if self.lista else self.testo_mostrato
         prima = t.strip().split("\n")[0].strip()
-        return prima or "Senza titolo"
+        return prima or T("Senza titolo")
 
     @classmethod
     def da_mappa(cls, m):
@@ -238,7 +252,7 @@ def apri_database(percorso):
 
 # ───────────────────────── archivio ─────────────────────────
 
-_NON_COPIA = "Il file scelto non è una copia di tk-note."
+_NON_COPIA = T("Il file scelto non è una copia di tk-note.")
 UID_RECUPERATI = "recuperati"
 
 
@@ -776,12 +790,7 @@ class Archivio:
             self.on_modifica()
 
 
-# ───────────────────────── date e numeri in italiano ─────────────────────────
-
-_MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
-               "ottobre", "novembre", "dicembre"]
-
+# ───────────────────────── date e numeri nella lingua del programma ─────────────────────────
 
 def ora(d):
     return f"{d.hour:02d}:{d.minute:02d}"
@@ -792,25 +801,24 @@ def data_breve(ms, oggi=None):
     d, o = datetime.fromtimestamp(ms / 1000), oggi or datetime.now()
     if d.date() == o.date():
         return ora(d)
-    g = f"{d.day} {_MESI[d.month - 1]}"
-    return g if d.year == o.year else f"{g} {d.year}"
+    return giorno_mese(d, anno=d.year != o.year)
 
 
 def data_ora(ms):
     d = datetime.fromtimestamp(ms / 1000)
-    return f"{d.day} {_MESI[d.month - 1]} {d.year}, {ora(d)}"
+    return f"{giorno_mese(d, anno=True)}, {ora(d)}"
 
 
 def dimensione(b):
     if b < 1024:
-        return f"{b} byte"
+        return T("{0} byte", b)
     if b < 1024 * 1024:
         return f"{round(b / 1024)} KB"
-    return f"{b / 1024 / 1024:.1f} MB".replace(".", ",")
+    return decimale(f"{b / 1024 / 1024:.1f}") + " MB"
 
 
 def quanti(n, uno, tanti):
-    return f"1 {uno}" if n == 1 else f"{n} {tanti}"
+    return plurale(n, uno, tanti)
 
 
 # ───────────────────────── promemoria ─────────────────────────
@@ -872,20 +880,20 @@ def scade_il(n, g):
 
 def avvisi_rate(n, da):
     """Gli avvisi delle rate dopo «da»: [(quando, testo)]."""
-    from tknote.conto import euro, giorno_scritto
+    from tknote.conto import euro_mostrato, giorno_mostrato
     out = []
     for r in rate_aperte(n):
         for prima in (GIORNI_PRIMA_SCADENZA, 0):
             q = datetime(r.giorno.year, r.giorno.month, r.giorno.day, ORA_SCADENZA) - timedelta(days=prima)
             if q > da:
-                quando = f"Scade fra {prima} giorni, il {giorno_scritto(r.giorno)}" if prima else "Scade oggi"
-                out.append((q, "Scadenza di un pagamento" if n.protetta else
-                            f"{quando}: {euro(r.centesimi)} da incassare"))
+                quando = T("Scade fra {0} giorni, il {1}", prima, giorno_mostrato(r.giorno)) if prima else T("Scade oggi")
+                out.append((q, T("Scadenza di un pagamento") if n.protetta else
+                            T("{0}: {1} da incassare", quando, euro_mostrato(r.centesimi))))
     return out
 
 
-ORDINI = [("modifica", "Ultima modifica"), ("creazione", "Data di creazione"), ("titolo", "Ordine alfabetico"),
-          ("colore", "Ordina per colore"), ("promemoria", "Promemoria")]
+ORDINI = [("modifica", T("Ultima modifica")), ("creazione", T("Data di creazione")), ("titolo", T("Ordine alfabetico")),
+          ("colore", T("Ordina per colore")), ("promemoria", T("Promemoria"))]
 
 
 def ordina(note, ordine):

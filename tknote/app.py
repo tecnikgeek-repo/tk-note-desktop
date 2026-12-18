@@ -38,6 +38,9 @@ BENVENUTO_RIGHE = (
 )
 
 
+TUTTO_OK = T("Tutto OK")
+
+
 def scrivi_log(testo):
     try:
         with open(os.path.join(log_dir(), "tk-note.log"), "a", encoding="utf-8") as fh:
@@ -123,9 +126,8 @@ class FinestraAggiornamento(TkDialog):
     def __init__(self, parent, manifest):
         super().__init__(parent, 460)
         self.scelta = "dopo"
-        self.testa(render_icon(56), f"È disponibile {APP_TITLE} {manifest['version']}",
-                   f"Stai usando la versione {VERSION}" +
-                   (f" · pubblicata il {manifest['date']}" if manifest.get("date") else ""))
+        self.testa(render_icon(56), T("È disponibile {0} {1}", APP_TITLE, manifest["version"]),
+                   T("Stai usando la versione {0}", VERSION) + (f" · {manifest['date']}" if manifest.get("date") else ""))
         note = manifest.get("notes") or []
         if isinstance(note, str):
             note = [note]
@@ -200,7 +202,7 @@ class Regista(QObject):
         info = None
         try:
             info = l()
-            esito = "Tutto OK"
+            esito = TUTTO_OK
         except Frase as e:
             esito = str(e)
         except ErroreRete as e:
@@ -525,7 +527,7 @@ class MainWindow(QMainWindow):
         # dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
         if cartella is not None:
             from tknote.accettazione import accettazioni_da_lavorare, cliente_di, scheda_da_accettazione
-            from tknote.conto import giorno_scritto
+            from tknote.conto import giorno_mostrato
             from tknote.grafica import scegli
             from tknote.accettazione import scheda_da_mezzo, titolo_dati
             from tknote.campi_cliente import leggi_mezzi, nome_mezzo
@@ -535,8 +537,8 @@ class MainWindow(QMainWindow):
             # o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
             mezzi = leggi_mezzi(cl.campi) if cl is not None else []
             if da or mezzi:
-                voci = [(f"a{i}", "preventivo", " · ".join(p for p in (f"Dall'accettazione n. {s.numero}", s.oggetto,
-                                                                     giorno_scritto(s.data)) if p.strip()))
+                voci = [(f"a{i}", "preventivo", " · ".join(p for p in (T("Dall'accettazione n. {0}", s.numero), s.oggetto,
+                                                                     giorno_mostrato(s.data)) if p.strip()))
                         for i, (_, s) in enumerate(da)]
                 voci += [(f"m{i}", "attrezzi", f"{titolo_dati(self.impostazioni)}: {nome_mezzo(m_)}")
                          for i, m_ in enumerate(mezzi)]
@@ -594,7 +596,7 @@ class MainWindow(QMainWindow):
             self.barra_sync.setValue(0)
             if not r.attiva:
                 testo = "Note colorate, liste e cartelle dei clienti"
-            elif r.esito == "Tutto OK":
+            elif r.esito == TUTTO_OK:
                 u = self.impostazioni.value("ultima_sync", 0)
                 testo = "Sincronizzato con Google Drive" + (f" · {dati.data_ora(u)}" if u else "")
             else:
@@ -774,7 +776,7 @@ class MainWindow(QMainWindow):
             self.vassoio.messageClicked.connect(self._apri_avvisata)
             self.vassoio.activated.connect(lambda *_: self._in_primo_piano())
             self.vassoio.show()
-        testo = n.come_testo.strip()
+        testo = n.testo_mostrato.strip()
         self._nota_avvisata = n.id
         self.vassoio.showMessage(n.nome_visibile, avviso if avviso else "Promemoria" if n.protetta or not testo else testo[:200],
                                  QIcon(render_icon(64)), 15000)
@@ -960,8 +962,7 @@ class MainWindow(QMainWindow):
                 scrivi_log(f"download aggiornamento: {msg}")
                 avviso(self, "Aggiornamento non riuscito: controlla la connessione e riprova.")
         prog.annullato.connect(t.cancel)
-        t.progress.connect(lambda d, tot: prog.avanzamento(d, tot, f"{dati.dimensione(int(d))} di "
-                                                                    f"{dati.dimensione(int(tot))}"))
+        t.progress.connect(lambda d, tot: prog.avanzamento(d, tot, T("{0} di {1}", dati.dimensione(int(d)), dati.dimensione(int(tot)))))
         t.ok.connect(ok)
         t.failed.connect(ko)
         t.start()
