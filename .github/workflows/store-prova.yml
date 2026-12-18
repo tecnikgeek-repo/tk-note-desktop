@@ -22,7 +22,7 @@ jobs:
       - name: Traduzioni, prove del motore e programma dal sorgente
         shell: pwsh
         timeout-minutes: 10
-        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8, TKNOTE_LINGUA: it }
         run: |
           New-Item -ItemType Directory dist,prove | Out-Null
           foreach ($t in 'prova_lingue','test_core','test_scheda','test_coppia_nuvola') {

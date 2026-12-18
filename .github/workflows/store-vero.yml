@@ -27,7 +27,7 @@ jobs:
         run: python -c "import json,os; j=json.loads(os.environ['TK_NOTE_OAUTH']); open('tknote/_oauth.py','w').write('CLIENT_ID = %r' % j['client_id'] + chr(10) + 'CLIENT_SECRET = %r' % j['client_secret'] + chr(10))"
       - name: Traduzioni e prove del motore
         shell: pwsh
-        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8, TKNOTE_LINGUA: it }
         run: |
           foreach ($t in 'prova_lingue','test_core','test_scheda','test_coppia_nuvola') {
             python tests\$t.py
