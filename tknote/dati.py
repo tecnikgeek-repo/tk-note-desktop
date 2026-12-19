@@ -233,6 +233,12 @@ def apri_database(percorso):
         db.execute("ALTER TABLE cartelle ADD COLUMN campi TEXT NOT NULL DEFAULT ''")
         db.execute("PRAGMA user_version = 4")
         db.commit()
+        versione = 4
+    if versione < 5:
+        # le schede preferite: i campi di una scheda lavori col nome scelto dall'utente (dati = Modello in JSON)
+        db.execute("CREATE TABLE preferite (uid TEXT PRIMARY KEY, agg INTEGER NOT NULL, dati TEXT NOT NULL)")
+        db.execute("PRAGMA user_version = 5")
+        db.commit()
     return db
 
 
@@ -247,6 +253,22 @@ def nome_file(nome):
     return "documento" if re.fullmatch(r"\.*", n) else n
 
 
+def _riga_preferita(uid, agg, m):
+    return {"uid": uid, "agg": agg, "dati": json.dumps(m.mappa, ensure_ascii=False)}
+
+
+def _modello_da(r):
+    """Il modello di una riga delle preferite (id = uid), None se non si legge."""
+    from tknote.scheda import Modello
+    if not isinstance(r, dict):
+        return None
+    uid, dati = r.get("uid"), r.get("dati")
+    if not uid or not isinstance(uid, str) or not isinstance(dati, str) or not isinstance(r.get("agg"), int):
+        return None
+    l = Modello.leggi(f"[{dati}]")
+    return l[0].copia(uid) if l else None
+
+
 class Archivio:
     """Tutti i dati in memoria. Chi la mostra si iscrive con `ascolta(funzione)`: viene chiamata dopo ogni modifica."""
 
@@ -254,6 +276,7 @@ class Archivio:
         self.db = db
         self.cartella_documenti = cartella_documenti
         self._cartelle, self._note, self._documenti = {}, {}, {}
+        self._preferite = {}  # schede preferite: uid → (ultimo cambiamento, modello con id = uid)
         self.eliminati = {}
         self.nota_aperta = None  # uid della nota aperta a schermo: la sincronizzazione non la cambia
         self.cartella_aperti = None  # copie date agli altri programmi: quello che ci salvano sopra torna qui
@@ -293,6 +316,11 @@ class Archivio:
         self._cartelle = {c.id: c for c in map(Cartella.da_mappa, q("cartelle"))}
         self._note = {n.id: n for n in map(Nota.da_mappa, q("note"))}
         self._documenti = {d.id: d for d in map(Documento.da_mappa, q("documenti"))}
+        self._preferite = {}
+        for r in q("preferite"):
+            m = _modello_da(r)
+            if m is not None:
+                self._preferite[m.id] = (r["agg"], m)
         self._completa()
         self._avvisa()
 
@@ -595,6 +623,65 @@ class Archivio:
         self._documenti[d.id] = d
         self._cambiato()
 
+    # ── schede preferite (come lib/dati/archivio.dart) ──
+    @property
+    def preferite(self):
+        """In ordine alfabetico."""
+        return sorted((m for _, m in list(self._preferite.values())), key=lambda m: m.nome_scheda.lower())
+
+    @property
+    def righe_preferite(self):
+        """Le righe per la sincronizzazione e per la copia di sicurezza."""
+        return [_riga_preferita(uid, agg, m) for uid, (agg, m) in list(self._preferite.items())]
+
+    def salva_preferita(self, m):
+        """Con l'id di una che c'è già la cambia; altrimenti, se ce n'è una con lo stesso nome, aggiorna quella."""
+        nome = m.nome_scheda.strip().lower()
+        with self.lock:
+            uid = m.id if m.id in self._preferite else next(
+                (x.id for x in self.preferite if x.nome_scheda.strip().lower() == nome), None) or nuovo_uid()
+            nuova = m.copia(uid)
+            self._scrivi_preferita(uid, self._dopo(self._preferite[uid][0] if uid in self._preferite else 0), nuova)
+        self._cambiato()
+        return nuova
+
+    def _scrivi_preferita(self, uid, agg, m):
+        r = _riga_preferita(uid, agg, m)
+        self.db.execute("INSERT OR REPLACE INTO preferite (uid, agg, dati) VALUES (?, ?, ?)",
+                        (uid, agg, r["dati"]))
+        self.db.commit()
+        self._preferite[uid] = (agg, m)
+
+    def _togli_preferita(self, uid, quando):
+        try:
+            self._segna_eliminato(uid, quando)
+            self.db.execute("DELETE FROM preferite WHERE uid = ?", (uid,))
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self._preferite.pop(uid, None)
+
+    def elimina_preferita(self, uid):
+        with self.lock:
+            self._togli_preferita(uid, max(adesso(), self._preferite[uid][0] if uid in self._preferite else 0))
+        self._cambiato()
+
+    def unisci_preferite(self, righe, tolte):
+        """Le preferite di un altro dispositivo (None = una versione di tk-note che non le ha): vale l'ultimo
+        cambiamento."""
+        with self.lock:
+            for uid, quando in tolte.items():
+                if uid in self._preferite and self._preferite[uid][0] <= quando:
+                    self._togli_preferita(uid, quando)
+            for r in righe or []:
+                m = _modello_da(r)
+                if m is None or self.eliminati.get(m.id, -1) >= r["agg"]:
+                    continue
+                if m.id in self._preferite and self._preferite[m.id][0] >= r["agg"]:
+                    continue
+                self._scrivi_preferita(m.id, r["agg"], m)
+
     # ── cestino ──
     @property
     def cestino(self):
@@ -698,6 +785,7 @@ class Archivio:
                 "cartelle": [c.mappa for c in list(self._cartelle.values())],
                 "note": [n.mappa for n in list(self._note.values())],
                 "documenti": [d.mappa for d in list(self._documenti.values())],
+                "preferite": self.righe_preferite,
             }, ensure_ascii=False))
             for d in list(self._documenti.values()):
                 f = self.file_di(d)
@@ -717,6 +805,8 @@ class Archivio:
                     cart = [Cartella.da_mappa(m) for m in j["cartelle"]]
                     note = [Nota.da_mappa(m) for m in j["note"]]
                     doc = [Documento.da_mappa(m) for m in j["documenti"]]
+                    # None = copia fatta prima delle schede preferite: restano quelle di adesso
+                    pref = None if j.get("preferite") is None else [m for m in map(_modello_da, j["preferite"]) if m]
                 except Exception:
                     raise ValueError(_NON_COPIA)
                 # solo nomi di file semplici: niente percorsi che escono dalla cartella dei dati
@@ -743,6 +833,9 @@ class Archivio:
                 rimessi.add(d.uid)
             tolti = [x.uid for x in self.tutte_cartelle + self.tutte_note + self.tutti_documenti
                      if x.uid and x.uid not in rimessi]
+            if pref is not None:
+                rimessi |= {m.id for m in pref}
+                tolti += [u for u in list(self._preferite) if u not in rimessi]
             try:
                 for u in tolti:
                     self.db.execute("INSERT OR REPLACE INTO eliminati (uid, quando) VALUES (?, ?)", (u, ora))
@@ -754,6 +847,11 @@ class Archivio:
                     m = x.mappa
                     self.db.execute(f"INSERT INTO {x.TABELLA} ({', '.join(m)}) VALUES ({', '.join('?' * len(m))})",
                                     list(m.values()))
+                if pref is not None:
+                    self.db.execute("DELETE FROM preferite")
+                    for m in pref:
+                        self.db.execute("INSERT OR REPLACE INTO preferite (uid, agg, dati) VALUES (?, ?, ?)",
+                                        (m.id, ora, _riga_preferita(m.id, ora, m)["dati"]))
                 # i file si scambiano prima del commit: se non riesce, anche i dati tornano quelli di prima
                 shutil.rmtree(vecchia, ignore_errors=True)
                 if os.path.isdir(self.cartella_documenti):

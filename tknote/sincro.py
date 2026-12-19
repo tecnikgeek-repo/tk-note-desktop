@@ -448,6 +448,7 @@ class Sincronizzatore:
             "cartelle": [{**pulita(c.mappa), "padre": cart(c.padre)} for c in self.a.tutte_cartelle],
             "note": [{**pulita(n.mappa), "cartella": cart(n.cartella)} for n in self.a.tutte_note],
             "documenti": [{**pulita(d.mappa), "cartella": cart(d.cartella)} for d in self.a.tutti_documenti],
+            "preferite": self.a.righe_preferite,
             "eliminati": self.a.eliminati,
         }
 
@@ -528,6 +529,9 @@ class Sincronizzatore:
             elif o.agg <= quando and uid != a.nota_aperta:
                 # solo lei: quello che contiene ha la sua riga fra gli eliminati, il resto si salva
                 a.elimina_righe(o, quando, con_contenuto=False)
+
+        # dopo gli eliminati: una scheda tolta di là non torna
+        a.unisci_preferite(m.get("preferite"), tolti)
 
         def morto(r):
             return a.eliminati.get(r["uid"], -1) >= r["agg"]

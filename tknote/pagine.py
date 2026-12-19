@@ -607,6 +607,9 @@ class PaginaCestino(Pagina):
 # ───────────────────────── Impostazioni ─────────────────────────
 
 def _nome_scheda(ctx):
+    """Come chiamare le schede nei menu: col nome del settore o, quando c'è da scegliere, in generale."""
+    if ctx.archivio.preferite:
+        return "Scheda lavori"
     from tknote.scheda_ui import modello_scelto
     m = modello_scelto(ctx.impostazioni)
     return m.nome_scheda if m else "Scheda lavori"
@@ -723,6 +726,8 @@ class PaginaImpostazioni(Pagina):
         self._voce(v, "valigetta", "La tua attività", nome_att, lambda: la_tua_attivita(self.ctx) and self.aggiorna())
         self._voce(v, "modifica", "Campi del settore", " · ".join([m.nome_scheda] + m.campi) if m else None,
                    self._campi_settore)
+        self._voce(v, "preventivo", "Schede preferite", " · ".join(x.nome_scheda for x in self.ctx.archivio.preferite)
+                   or "I tuoi campi, salvati con il nome che vuoi", self._preferite)
         if m and any(x.id == m.id for x in Modello.leggi(imp.value("modelli_personali", "[]"))):
             pronto = any(p.id == m.id for p in MODELLI_PRONTI)
             self._voce(v, "ripristina", "Rimetti i campi di serie" if pronto else "Elimina questo settore", None,
@@ -755,6 +760,11 @@ class PaginaImpostazioni(Pagina):
         m = modello_scelto(self.ctx.impostazioni) or scegli_settore(self.ctx)
         if m is not None:
             finestra_modello(self.ctx, m)
+        self.aggiorna()
+
+    def _preferite(self):
+        from tknote.scheda_ui import schede_preferite
+        schede_preferite(self.ctx)
         self.aggiorna()
 
     def _togli_settore(self):

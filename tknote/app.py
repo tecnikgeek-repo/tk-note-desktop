@@ -516,8 +516,8 @@ class MainWindow(QMainWindow):
             n.testo = Conto().testo
         self._apri(EditorNota(self, n))
 
-    def nuova_scheda(self, cartella=None):
-        """Scheda lavori col settore scelto (chiesto la prima volta)."""
+    def nuova_scheda(self, cartella=None, modello=None):
+        """Scheda lavori coi campi del settore o di una preferita. modello = già scelto, altrimenti si chiede."""
         from tknote.scheda import Scheda
         from tknote.scheda_ui import modello_per_nuova
         # dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
@@ -542,14 +542,14 @@ class MainWindow(QMainWindow):
                 if k is None:
                     return
                 if k.startswith("a"):
-                    scheda_da_accettazione(self, da[int(k[1:])][0], cartella)
+                    scheda_da_accettazione(self, da[int(k[1:])][0], cartella, modello)
                     return
                 if k.startswith("m"):
-                    m = modello_per_nuova(self)
+                    m = modello or modello_per_nuova(self)
                     if m is not None:
                         scheda_da_mezzo(self, cl, mezzi[int(k[1:])], m, cartella)
                     return
-        m = modello_per_nuova(self)
+        m = modello or modello_per_nuova(self)
         if m is None:
             return
         n = Nota(cartella=cartella, colore=int(self.impostazioni.value("colore_nuove", 2)), scheda=True)

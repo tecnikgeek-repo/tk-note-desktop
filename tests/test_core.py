@@ -129,6 +129,36 @@ def main():
         s_pc().esegui()
         ok(not any(n.lista for n in pc.tutte_note), "non ritorna sul PC")
 
+        # 3b. schede preferite: passano, stesso nome = si aggiorna, eliminate spariscono, stanno nella copia
+        from tknote.scheda import Modello
+        mod = lambda nome, campi: Modello("-", nome, nome, campi, ["Codice", "Descrizione"])
+        pc.salva_preferita(mod("Manutenzione auto", ["Targa", "Km", "Gomme"]))
+        att = pc.salva_preferita(mod("Manutenzione attrezzatura", ["Macchina", "Matricola"]))
+        s_pc().esegui()
+        s_tel().esegui()
+        ok([m.nome_scheda for m in tel.preferite] == ["Manutenzione attrezzatura", "Manutenzione auto"]
+           and tel.preferite[1].campi == ["Targa", "Km", "Gomme"], "schede preferite arrivate al telefono")
+        tel.salva_preferita(mod("manutenzione AUTO", ["Targa"]))
+        s_tel().esegui()
+        s_pc().esegui()
+        ok(len(pc.preferite) == 2 and pc.preferite[1].campi == ["Targa"], "stesso nome = si aggiorna")
+        pc.ricarica()
+        ok(len(pc.preferite) == 2, "restano riaprendo il programma")
+        pc.elimina_preferita(att.id)
+        for giro in (s_pc, s_tel, s_pc):
+            giro().esegui()
+        ok(len(pc.preferite) == len(tel.preferite) == 1, "eliminata dappertutto, non ritorna")
+        nuvola.f["dati-vecchio.json"] = ("vecchio", json.dumps({"app": "tk-note", "formato": 1, "cartelle": [], "note": [],
+                                                    "documenti": [], "eliminati": {}}).encode(), nuvola.f["dati-aa11.json"][2])
+        s_pc().esegui()
+        ok(len(pc.preferite) == 1, "una versione che non le conosce non le tocca")
+        del nuvola.f["dati-vecchio.json"]
+        copia = os.path.join(base, "pref.zip")
+        tel.crea_copia(copia)
+        altro, _ = dispositivo(base, "altro")
+        altro.ripristina_copia(copia)
+        ok([m.campi for m in altro.preferite] == [["Targa"]], "preferite nella copia di sicurezza")
+
         # 4. documento cambiato su tutti e due: si tengono entrambe le versioni
         open(pc.file_di(pc.documenti[0]), "wb").write(b"versione PC")
         pc.controlla_documenti()

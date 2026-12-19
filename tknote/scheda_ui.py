@@ -101,9 +101,21 @@ def scegli_settore(ctx, primo_avvio=False):
     return modello_scelto(imp)
 
 
-def modello_per_nuova(ctx):
-    """Il modello per una scheda nuova: quello del settore scelto, chiedendolo la prima volta."""
+def modello_del_settore(ctx):
+    """Il modello del settore scelto, chiedendolo la prima volta (per l'accettazione)."""
     return modello_scelto(ctx.impostazioni) or scegli_settore(ctx)
+
+
+def modello_per_nuova(ctx):
+    """Il modello per una scheda nuova: quello del settore o, se l'utente ha delle schede preferite, quella che
+    sceglie. None = annullato."""
+    base = modello_del_settore(ctx)
+    mie = ctx.archivio.preferite
+    if base is None or not mie:
+        return base
+    k = scegli(ctx.finestra, "Quale scheda?", [(m.id, "preventivo", m.nome_scheda) for m in mie] +
+               [("", "attrezzi", f"{base.nome_scheda} (campi del settore)")])
+    return None if k is None else next((m for m in mie if m.id == k), base)
 
 
 _VIETATI = re.compile(r"[:|•\n]")
@@ -113,16 +125,18 @@ def _nome_pulito(t):
     return _VIETATI.sub(" ", t or "").strip()
 
 
-def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
+def finestra_modello(ctx, m, nuovo=False, per_scheda=False, preferita=False):
     """Nome della scheda, campi in alto, colonne delle righe, nome della quantità. Modello nuovo o None.
-    per_scheda: si cambia la scheda aperta, con la casella per usarlo anche per le prossime."""
+    per_scheda: si cambia la scheda aperta, con le caselle per salvarlo fra le preferite o come campi del settore.
+    preferita: si cambia o si crea una scheda preferita."""
     m = m.copia()
     d = TkDialog(ctx.finestra, 560)
-    d.testa(None, "Nuovo settore" if nuovo else ("Campi della scheda" if per_scheda else "Campi del settore"),
+    d.testa(None, ("Nuova scheda preferita" if nuovo else "Scheda preferita") if preferita else
+            "Nuovo settore" if nuovo else ("Campi della scheda" if per_scheda else "Campi del settore"),
             "Doppio clic su un nome per cambiarlo.")
     e_settore = QLineEdit(m.settore)
     e_settore.setPlaceholderText("Settore (es. Officina, Edilizia)")
-    if not per_scheda:
+    if not per_scheda and not preferita:
         d.corpo.addWidget(e_settore)
     e_scheda = QLineEdit(m.nome_scheda)
     e_scheda.setPlaceholderText("Nome della scheda (es. Manutenzione auto)")
@@ -181,10 +195,13 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
     e_quantita = QLineEdit(m.quantita)
     e_quantita.setPlaceholderText("Come si chiama la quantità (Quantità, Ore, Mq, Giorni…)")
     d.corpo.addWidget(e_quantita)
-    anche = QCheckBox("Usali anche per le prossime schede")
-    anche.setStyleSheet("color:#e2e8f0; font-weight:700;")
-    if per_scheda:
-        d.corpo.addWidget(anche)
+    fra_preferite = QCheckBox("Salvala fra le schede preferite, con il nome scritto in alto")
+    fra_preferite.setToolTip("La scegli quando aggiungi una scheda. Se c'è già una preferita con questo nome, si aggiorna.")
+    anche = QCheckBox("Usali come campi del settore (quando non scegli una preferita)")
+    for c in (fra_preferite, anche):
+        c.setStyleSheet("color:#e2e8f0; font-weight:700;")
+        if per_scheda:
+            d.corpo.addWidget(c)
     esito = {"v": None}
 
     def nomi(l):
@@ -196,18 +213,53 @@ def finestra_modello(ctx, m, nuovo=False, per_scheda=False):
         return out
 
     def salva():
+        if preferita and not _nome_pulito(e_scheda.text()):
+            avviso(ctx.finestra, "Scrivi il nome della scheda, es. Manutenzione auto.")
+            e_scheda.setFocus()
+            return
         m.nome_scheda = _nome_pulito(e_scheda.text()) or "Scheda lavori"
         m.settore = e_settore.text().strip() or m.nome_scheda
         m.quantita = _nome_pulito(e_quantita.text()) or "Quantità"
         m.campi = nomi(l_campi)
         m.colonne = nomi(l_colonne) or ["Descrizione"]
-        if not per_scheda or anche.isChecked():
+        if preferita:
+            ctx.archivio.salva_preferita(m)
+        elif not per_scheda or anche.isChecked():
             salva_modello(ctx.impostazioni, m)
+        if per_scheda and fra_preferite.isChecked():
+            ctx.archivio.salva_preferita(m.copia("-"))
+            ctx.avvisa(f"«{m.nome_scheda}» è fra le preferite: la trovi quando aggiungi una scheda")
         esito["v"] = m
         d.accept()
     d.pulsanti([("Annulla", "ghost", d.reject), ("Salva", "accento", salva)])
     d.exec()
     return esito["v"]
+
+
+def schede_preferite(ctx):
+    """Le schede salvate col nome che vuole l'utente: si aggiungono, si cambiano, si eliminano."""
+    while True:
+        mie = ctx.archivio.preferite
+        k = scegli(ctx.finestra, "Schede preferite", [(m.id, "preventivo", m.nome_scheda) for m in mie] +
+                   [("+", "piu", "Aggiungi una scheda preferita")])
+        if k is None:
+            return
+        if k == "+":
+            # si parte dai campi del settore: di solito ne cambiano pochi
+            m = (modello_scelto(ctx.impostazioni) or modelli(ctx.impostazioni)[0]).copia("-")
+            m.nome_scheda = ""
+            finestra_modello(ctx, m, nuovo=True, preferita=True)
+            continue
+        m = next((x for x in mie if x.id == k), None)
+        if m is None:
+            continue
+        f = scegli(ctx.finestra, m.nome_scheda, [("cambia", "modifica", "Cambia nome e campi"),
+                                                 ("elimina", "cestino", "Elimina")])
+        if f == "cambia":
+            finestra_modello(ctx, m, preferita=True)
+        elif f == "elimina" and conferma(ctx.finestra, f"Eliminare «{m.nome_scheda}»?",
+                                         "Le schede già fatte restano come sono.", "Elimina"):
+            ctx.archivio.elimina_preferita(m.id)
 
 
 # ── stampa e PDF ──

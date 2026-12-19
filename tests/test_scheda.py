@@ -127,6 +127,7 @@ def prove_gui(foto=None):
         w.grab().save(foto)
         print("foto:", foto)
     w.indietro()
+    prove_preferite(q, w, imp, a, c.id, foto)
     prove_accettazione(q, w, imp, a, foto)
     w.close()
 
@@ -158,6 +159,57 @@ def _storia(w):
 def _premi(d, testo):
     from PySide6.QtWidgets import QPushButton
     next(b for b in d.findChildren(QPushButton) if b.text() == testo).click()
+
+
+def prove_preferite(q, w, imp, a, cid, foto=None):
+    """Come il cliente: salva i campi di una scheda con un nome suo e li ritrova aggiungendone un'altra."""
+    from PySide6.QtWidgets import QCheckBox, QPushButton
+    from tknote.scheda_ui import finestra_modello, modello_scelto, schede_preferite
+    prima = modello_scelto(imp).campi
+
+    def salva(d):
+        e = next(x for x in d.findChildren(QLineEdit) if x.placeholderText().startswith("Nome della scheda"))
+        e.setText("Manutenzione attrezzatura")
+        next(c for c in d.findChildren(QCheckBox) if "preferite" in c.text()).setChecked(True)
+        if foto:
+            d.grab().save(foto.replace(".png", "-pref-salva.png"))
+        _premi(d, "Salva")
+    w.nuova_scheda(None)
+    _nel_dialogo(q, salva)
+    w._pagina_attuale().pannello.cambia_campi()
+    w.indietro()
+    ok([m.nome_scheda for m in a.preferite] == ["Manutenzione attrezzatura"] and modello_scelto(imp).campi == prima,
+       "salvata fra le preferite, i campi del settore non cambiano")
+    m = a.preferite[0]
+    m.campi = ["Macchina", "Matricola"]
+    a.salva_preferita(m)
+    voci = []
+
+    def scegli_pref(d):
+        voci.extend(b.text().strip() for b in d.findChildren(QPushButton))
+        if foto:
+            d.grab().save(foto.replace(".png", "-pref-quale.png"))
+        next(b for b in d.findChildren(QPushButton) if b.text().strip() == "Manutenzione attrezzatura").click()
+    _nel_dialogo(q, scegli_pref)
+    w.nuova_scheda(None)
+    s = w._pagina_attuale().scheda
+    ok(s.nome == "Manutenzione attrezzatura" and [c.nome for c in s.campi] == ["Macchina", "Matricola"],
+       f"la scheda nuova nasce dalla preferita ({s.nome}, {[c.nome for c in s.campi]})")
+    ok("Manutenzione auto (campi del settore)" in voci, f"resta anche quella del settore ({voci})")
+    w.esci()
+    if foto:
+        w.sezione("impostazioni")
+        q.processEvents()
+        w.grab().save(foto.replace(".png", "-pref-impostazioni.png"))
+
+    def elimina(d):
+        next(b for b in d.findChildren(QPushButton) if b.text().strip() == "Manutenzione attrezzatura").click()
+        _nel_dialogo(q, lambda d2: (next(b for b in d2.findChildren(QPushButton) if b.text().strip() == "Elimina").click(),
+                                    _nel_dialogo(q, lambda d3: (_premi(d3, "Elimina"),
+                                                                _nel_dialogo(q, lambda d4: _premi(d4, "Annulla"))))))
+    _nel_dialogo(q, elimina)
+    schede_preferite(w)
+    ok(a.preferite == [], "eliminata dalle Impostazioni")
 
 
 def prove_accettazione(q, w, imp, a, foto=None):

@@ -207,7 +207,7 @@ def scheda_di_un_cliente(ctx):
         return
     c = scegli_cliente(ctx, m.nome_scheda)
     if c is not None:
-        ctx.nuova_scheda(c.id)
+        ctx.nuova_scheda(c.id, m)
 
 
 def cliente_di(archivio, id):
@@ -312,16 +312,18 @@ def accettazioni_da_lavorare(archivio, cartella):
     return sorted(l, key=lambda x: x[1].data, reverse=True)
 
 
-def scheda_da_accettazione(ctx, acc, dove=None):
+def scheda_da_accettazione(ctx, acc, dove=None, modello=None):
     """La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come
     righe. Se c'è già, si apre quella. dove = la cartella in cui nasce (es. la sottocartella aperta)."""
-    from tknote.scheda_ui import modello_scelto, modelli
+    from tknote.scheda_ui import modello_per_nuova
     ar = ctx.archivio
     a = Scheda.da_testo(acc.testo)
     n = scheda_lavori_numero(ar, acc.cartella, a.numero)
     nuova = n is None
     if nuova:
-        m = modello_scelto(ctx.impostazioni) or modelli(ctx.impostazioni)[0]
+        m = modello or modello_per_nuova(ctx)
+        if m is None:
+            return None
         s = Scheda.da_modello(m)
         s.numero = a.numero
         for c in s.campi:
@@ -481,8 +483,8 @@ def accettazione(ctx, cartella=None, dove=None):
     """Finestra dell'accettazione; alla conferma apre la scheda appena salvata nella cartella del cliente.
     dove = la cartella aperta da cui nasce (es. una sottocartella del cliente): l'accettazione e il PDF vanno lì."""
     from tknote.coppia import trova_cartella_del_cliente
-    from tknote.scheda_ui import modello_per_nuova
-    m = modello_per_nuova(ctx)
+    from tknote.scheda_ui import modello_del_settore
+    m = modello_del_settore(ctx)
     if m is None:
         return None
     imp, a = ctx.impostazioni, ctx.archivio
