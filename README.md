@@ -9,7 +9,7 @@
 
 <br><br>
 
-<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-Intel%20%C2%B7%20Apple%20Silicon-111111?style=for-the-badge&logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-Ubuntu%2022.04%2B-E95420?style=for-the-badge&logo=linux&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-note-desktop?label=versione&style=for-the-badge&color=ea580c"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
+<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-Intel%20%C2%B7%20Apple%20Silicon-111111?style=for-the-badge&logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-Ubuntu%20e%20Debian-E95420?style=for-the-badge&logo=linux&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-note-desktop?label=versione&style=for-the-badge&color=ea580c"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
 
 <br>
 
@@ -99,7 +99,7 @@ pubblicati dall'autore.
 
 - **Windows 10 / 11** — scarica lo ZIP, estrailo e fai doppio clic su **«Installa tk-note.cmd»**: si installa per te soltanto e si aggiunge al menu Start. Niente setup.exe: così il *Controllo intelligente delle app* di Windows 11 non ha nulla da bloccare.
 - **macOS** (Intel o Apple Silicon) — apri il `.dmg` e trascina l'app in *Applicazioni*. Al primo avvio: clic destro sull'app → *Apri*.
-- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il file `.deb` e aprilo con un doppio clic (*App Center → Installa*), oppure `sudo apt install ./tk-note-*-amd64.deb`: il programma compare nel menu delle applicazioni.
+- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il file `.deb` e aprilo con un doppio clic: si apre App Center, premi «Installa» (da Terminale: `sudo apt install ./nome-del-file.deb`). Il programma si aggiorna da solo e chiede la password del computer per installare la versione nuova.
 
 Gli aggiornamenti arrivano da soli: quando esce una versione nuova il programma te lo propone.
 
@@ -119,7 +119,7 @@ python -m venv .venv
 Su macOS e Linux: `.venv/bin/pip ...`, poi `.venv/bin/python run.py`.
 
 Prove: `python tests/test_core.py`, `python tests/test_gui.py`; foto di controllo con dati d'esempio:
-`python run.py --selftest prova.png`. Pacchetti: `installeruild.ps1` (Windows), `mac/` (macOS), `linux/` (pacchetto .deb).
+`python run.py --selftest prova.png`. Pacchetti: `installer\build.ps1` (Windows), `mac/` (macOS), `linux/` (pacchetto .deb).
 
 </details>
 
