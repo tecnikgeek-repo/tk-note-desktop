@@ -99,7 +99,7 @@ pubblicati dall'autore.
 
 - **Windows 10 / 11** — scarica lo ZIP, estrailo e fai doppio clic su **«Installa tk-note.cmd»**: si installa per te soltanto e si aggiunge al menu Start. Niente setup.exe: così il *Controllo intelligente delle app* di Windows 11 non ha nulla da bloccare.
 - **macOS** (Intel o Apple Silicon) — apri il `.dmg` e trascina l'app in *Applicazioni*. Al primo avvio: clic destro sull'app → *Apri*.
-- **Linux** (Ubuntu 22.04 o più recente, 64 bit) — scarica il file `.AppImage`, rendilo avviabile (*Proprietà → Esegui come programma*) e aprilo: si aggiunge da solo al menu delle applicazioni.
+- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il file `.deb` e aprilo con un doppio clic (*App Center → Installa*), oppure `sudo apt install ./tk-note-*-amd64.deb`: il programma compare nel menu delle applicazioni.
 
 Gli aggiornamenti arrivano da soli: quando esce una versione nuova il programma te lo propone.
 
@@ -119,7 +119,7 @@ python -m venv .venv
 Su macOS e Linux: `.venv/bin/pip ...`, poi `.venv/bin/python run.py`.
 
 Prove: `python tests/test_core.py`, `python tests/test_gui.py`; foto di controllo con dati d'esempio:
-`python run.py --selftest prova.png`. Pacchetti: `installeruild.ps1` (Windows), `mac/` (macOS), `linux/` (AppImage).
+`python run.py --selftest prova.png`. Pacchetti: `installeruild.ps1` (Windows), `mac/` (macOS), `linux/` (pacchetto .deb).
 
 </details>
 

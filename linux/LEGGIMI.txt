@@ -1,16 +1,12 @@
 tk-note per Linux — installazione
 =================================
 
-Funziona su Ubuntu 22.04 o più recente (e sulle distribuzioni simili), computer a 64 bit (x86_64).
+Funziona su Ubuntu 22.04 o più recente e su Debian 12 o più recente, computer a 64 bit (amd64).
 
-1. Scarica il file «tk-note-<versione>-linux-x86_64.AppImage» e mettilo dove vuoi tenerlo,
-   per esempio nella cartella «Applicazioni» della tua home.
-2. Rendilo avviabile: tasto destro sul file → Proprietà → attiva «Esegui come programma»
-   (oppure da Terminale: chmod +x tk-note-*.AppImage).
-3. Aprilo con un doppio clic. Al primo avvio tk-note si aggiunge da solo al menu delle applicazioni,
-   con la sua icona: dalla volta dopo lo trovi lì.
-
-Se non si apre e il Terminale dice che manca FUSE: sudo apt install fuse3 (su Ubuntu c'è già).
+1. Scarica il file «tk-note-<versione>-amd64.deb».
+2. Aprilo con un doppio clic: si apre «App Center» (o «Software»), premi «Installa» e scrivi la password
+   del computer. Da Terminale: sudo apt install ./tk-note-*-amd64.deb
+3. tk-note ora è nel menu delle applicazioni, con la sua icona.
 
 Le stesse note del telefono
 In Impostazioni → «Collega Google Drive», con lo stesso account Google dell'app tk-note per Android e
@@ -20,9 +16,13 @@ Cosa resta sul computer
 - Note, liste, cartelle, documenti e impostazioni: ~/.local/share/tk-note
 - Il PIN delle note protette e l'accesso a Google Drive stanno nel portachiavi del sistema («Password e
   chiavi»), mai in chiaro su disco.
-- Aggiornamenti: tk-note sostituisce da solo il file AppImage con la versione nuova (firmata).
-- Per togliere tutto: cancella il file AppImage (la voce del menu sparisce), la cartella
-  ~/.local/share/tk-note e, in «Password e chiavi», le voci «tk-note».
+- Aggiornamenti: quando esce una versione nuova tk-note la scarica, ne controlla la firma e chiede la
+  password del computer per installarla.
+- Per togliere il programma: App Center → «Installate» → tk-note → «Rimuovi» (da Terminale:
+  sudo apt remove tk-note). Per togliere anche i dati: la cartella ~/.local/share/tk-note e, in
+  «Password e chiavi», le voci «tk-note».
+- Avevi la versione AppImage? Installa il .deb e cancella il file .AppImage:
+  note, cartelle e impostazioni restano.
 
 Cosa va in rete
 - Google Drive, solo se lo colleghi: lo spazio riservato a tk-note (tk-note non vede gli altri tuoi file).
