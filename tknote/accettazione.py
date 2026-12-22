@@ -14,7 +14,7 @@ from tknote.campi_cliente import (leggi_campi, leggi_intestazione, leggi_mezzi, 
 from tknote.conto import giorno_scritto
 from tknote.dati import Cartella, Nota
 from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
-from tknote.scheda import Campo, RigaScheda, Scheda
+from tknote.scheda import IVA_RIGHE, Campo, RigaScheda, Scheda
 
 
 def _chiave(s):
@@ -245,6 +245,59 @@ def lavori_sul_mezzo(archivio, c, mezzo):
     return sorted(l, key=lambda x: x[1].data, reverse=True)
 
 
+def lavori_del_cliente(archivio, cliente):
+    """Lo storico del cliente: tutte le sue schede dei lavori (senza le accettazioni), dalla più recente."""
+    l = []
+    for n in archivio.tutte_note:
+        if n.scheda and n.cestinata == 0 and radice_cliente(archivio, n.cartella) == cliente:
+            s = Scheda.da_testo(n.testo)
+            if not s.accettazione:
+                l.append((n, s))
+    return sorted(l, key=lambda x: x[1].data, reverse=True)
+
+
+def storico_lavori(ctx, c):
+    """Lo storico dei lavori del cliente: ogni scheda con data, vettura e totale, e il totale di tutte. Un clic apre
+    la scheda."""
+    from tknote.conto import euro
+    from tknote.grafica import Cliccabile
+    l = lavori_del_cliente(ctx.archivio, c.id)
+    d = TkDialog(ctx.finestra, 640)
+    d.testa(None, f"Storico lavori di {c.nome}", ("1 lavoro" if len(l) == 1 else f"{len(l)} lavori")
+            + f" · totale {euro(sum(s.totale for _, s in l))}")
+    area, v = _area(d)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    if not l:
+        v.addWidget(etichetta("Ancora nessun lavoro: qui trovi tutte le schede dei lavori fatte per questo cliente, "
+                              "con il totale.", "sotto"))
+
+    def apri(n):
+        d.accept()
+        ctx.apri_nota(n)
+    for n, s in l:
+        r = Cliccabile("lavorofatto")
+        r.setToolTip("Apri la scheda")
+        h = QHBoxLayout(r)
+        h.setContentsMargins(0, 6, 0, 6)
+        righe = ", ".join(" ".join(t.strip() for t in x.testi if t.strip()) for x in s.righe if not x.vuota)
+        import html
+        t = QLabel("<b>" + html.escape(" · ".join(x for x in (giorno_scritto(s.data), s.titolo, s.oggetto) if x.strip()))
+                   + "</b>" + (f"<br><span style='color:#94a3b8;'>{html.escape(righe)}</span>" if righe else ""))
+        t.setStyleSheet("color:#fff; background:transparent;")
+        t.setWordWrap(True)
+        t.setMinimumWidth(80)
+        h.addWidget(t, 1)
+        p = QLabel(euro(s.totale))
+        p.setStyleSheet("font-weight:800; color:#fff; font-size:15px; background:transparent;")
+        h.addWidget(p, 0, Qt.AlignmentFlag.AlignVCenter)
+        r.clic.connect(lambda x=n: apri(x))
+        v.addWidget(r)
+    v.addStretch(1)
+    _altezza(area, ctx.finestra)
+    d.pulsanti([("Chiudi", "accento", d.reject)])
+    d.exec()
+
+
 def descrivi_lavoro(s):
     """«15/12/2026 · Manutenzione auto n. 3 — Tagliando, Controllo freni»: una riga dei lavori già fatti."""
     righe = ", ".join(" ".join(t.strip() for t in r.testi if t.strip()) for r in s.righe if not r.vuota)
@@ -344,7 +397,7 @@ def scheda_da_accettazione(ctx, acc, dove=None, modello=None):
             # i lavori scritti in una colonna che la scheda non ha: nella prima, per non perderli
             if all(not t.strip() for t in testi) and testi:
                 testi[0] = " ".join(t for t in r.testi if t.strip())
-            righe.append(RigaScheda(testi, r.quantita, r.prezzo))
+            righe.append(RigaScheda(testi, r.quantita, r.prezzo, r.sconto, r.iva or IVA_RIGHE["nuove"]))
         if righe:
             s.righe = righe
         if a.note.strip():

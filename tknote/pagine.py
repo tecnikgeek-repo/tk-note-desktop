@@ -253,12 +253,27 @@ class PaginaCartella(Pagina):
                                 tip="L'archivio del cliente: aggiungi, cambia o togli")
         self.b_mezzi.setVisible(cliente_di(ctx.archivio, c.id) is not None)
         self.azioni.insertWidget(1, self.b_mezzi)
+        from tknote.accettazione import storico_lavori
+        self.b_storico = pulsante("Storico lavori", lambda: storico_lavori(ctx, cliente_di(ctx.archivio, self.cid)),
+                                  "ripristina", "", tip="Tutti i lavori fatti per il cliente, con il totale")
+        self.azioni.insertWidget(2, self.b_storico)
+        self._storico()
         self.azioni.addWidget(mini("altro", "Modifica, sposta, elimina",
                                    lambda: azioni_cartella(ctx, self, self.c, None)))
 
     @property
     def c(self):
         return self.ctx.archivio.cartella(self.cid)
+
+    def _storico(self):
+        """«Storico lavori (2) · 192,97 €»: solo nella cartella di un cliente con dei lavori."""
+        from tknote.accettazione import cliente_di, lavori_del_cliente
+        from tknote.conto import euro
+        cl = cliente_di(self.ctx.archivio, self.cid)
+        l = lavori_del_cliente(self.ctx.archivio, cl.id) if cl is not None else []
+        self.b_storico.setVisible(bool(l))
+        if l:
+            self.b_storico.setText(f"Storico lavori ({len(l)}) · {euro(sum(s.totale for _, s in l))}")
 
     def _menu_aggiungi(self):
         from tknote.comuni import _menu
@@ -303,6 +318,7 @@ class PaginaCartella(Pagina):
         self.b_preventivo.setVisible(c.cliente)
         from tknote.accettazione import cliente_di
         self.b_mezzi.setVisible(cliente_di(a, c.id) is not None)
+        self._storico()
         percorso = a.percorso(c.padre)
         self.l_sotto.setText(" › ".join(["Cartelle"] + [x.nome for x in percorso]))
         if c.cliente and (c.telefono or c.email or c.indirizzo):
@@ -726,6 +742,13 @@ class PaginaImpostazioni(Pagina):
         self._voce(v, "valigetta", "La tua attività", nome_att, lambda: la_tua_attivita(self.ctx) and self.aggiorna())
         self._voce(v, "modifica", "Campi del settore", " · ".join([m.nome_scheda] + m.campi) if m else None,
                    self._campi_settore)
+        iva = QComboBox()
+        for x in (22, 10, 5, 4, 0):
+            iva.addItem(f"{x}%" if x else "Senza IVA", float(x))
+        k = iva.findData(float(imp.value("iva_righe", 22)))
+        iva.setCurrentIndex(k if k >= 0 else 0)
+        iva.currentIndexChanged.connect(lambda: self._iva_righe(iva.currentData()))
+        self._voce(v, "percentuale", "IVA sulle righe nuove", "La riga la può cambiare, come lo sconto", destra=iva)
         self._voce(v, "preventivo", "Schede preferite", " · ".join(x.nome_scheda for x in self.ctx.archivio.preferite)
                    or "I tuoi campi, salvati con il nome che vuoi", self._preferite)
         if m and any(x.id == m.id for x in Modello.leggi(imp.value("modelli_personali", "[]"))):
@@ -750,6 +773,11 @@ class PaginaImpostazioni(Pagina):
                                                          "fatta qui o sul telefono.", self._ripristina)
 
     # ── azioni ──
+    def _iva_righe(self, x):
+        from tknote.scheda import IVA_RIGHE
+        self.ctx.impostazioni.setValue("iva_righe", x)
+        IVA_RIGHE["nuove"] = float(x)
+
     def _settore(self):
         from tknote.scheda_ui import scegli_settore
         scegli_settore(self.ctx)

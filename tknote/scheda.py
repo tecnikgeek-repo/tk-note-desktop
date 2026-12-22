@@ -59,10 +59,22 @@ def _arrotonda(x):
     return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
 
 
+# L'IVA delle righe nuove (Impostazioni, di serie 22%). Le righe rilette da una scheda hanno la loro.
+IVA_RIGHE = {"nuove": 0.0}
+
+
 class RigaScheda:
-    def __init__(self, testi=None, quantita="1", prezzo=0):
+    """Sconto e IVA in percentuale (10 = 10%); il prezzo è senza IVA, in centesimi."""
+
+    def __init__(self, testi=None, quantita="1", prezzo=0, sconto=0.0, iva=0.0):
         self.testi = testi if testi is not None else []
         self.quantita, self.prezzo = quantita, prezzo
+        self.sconto, self.iva = float(sconto), float(iva)
+
+    @classmethod
+    def nuova(cls, colonne):
+        """Una riga vuota da compilare, con l'IVA delle righe nuove."""
+        return cls([""] * colonne, iva=IVA_RIGHE["nuove"])
 
     @property
     def quante(self):
@@ -70,7 +82,12 @@ class RigaScheda:
 
     @property
     def importo(self):
-        return _arrotonda(self.prezzo * self.quante)
+        """Quantità per prezzo, meno lo sconto: senza IVA."""
+        return _arrotonda(self.prezzo * self.quante * (1 - min(max(self.sconto, 0), 100) / 100))
+
+    @property
+    def importo_iva(self):
+        return _arrotonda(self.importo * self.iva / 100)
 
     @property
     def vuota(self):
@@ -102,11 +119,34 @@ class Scheda:
     @classmethod
     def da_modello(cls, m):
         return cls(m.nome_scheda, campi=[Campo(c) for c in m.campi], colonne=list(m.colonne), nome_quantita=m.quantita,
-                   righe=[RigaScheda([""] * len(m.colonne))])
+                   righe=[RigaScheda.nuova(len(m.colonne))])
+
+    @property
+    def imponibile(self):
+        return sum(r.importo for r in self.righe)
+
+    @property
+    def iva(self):
+        return sum(r.importo_iva for r in self.righe)
 
     @property
     def totale(self):
-        return sum(r.importo for r in self.righe)
+        """Imponibile più IVA."""
+        return self.imponibile + self.iva
+
+    @property
+    def con_iva(self):
+        return any(not r.vuota and r.iva > 0 for r in self.righe)
+
+    @property
+    def con_sconto(self):
+        return any(not r.vuota and r.sconto > 0 for r in self.righe)
+
+    @property
+    def riga_totale(self):
+        """«Totale: 56,42 € (imponibile 48,50 €, IVA 7,92 €)»; senza IVA solo il totale."""
+        t = f"Totale: {euro(self.totale)}"
+        return t + (f" (imponibile {euro(self.imponibile)}, IVA {euro(self.iva)})" if self.iva > 0 else "")
 
     @property
     def accettazione(self):
@@ -128,7 +168,8 @@ class Scheda:
     def _riga(self, r):
         pezzi = [_pulito(r.testi[i] if i < len(r.testi) else "") for i in range(len(self.colonne))]
         pezzi += [_pulito(r.quantita), euro(r.prezzo)]
-        return f"• {' | '.join(pezzi)} → {euro(r.importo)}"
+        return (f"• {' | '.join(pezzi)} → {euro(r.importo)}" + (f" · sconto {numero_scritto(r.sconto)}%" if r.sconto > 0 else "")
+                + (f" · IVA {numero_scritto(r.iva)}%" if r.iva > 0 else ""))
 
     @property
     def testo(self):
@@ -138,7 +179,7 @@ class Scheda:
         righe += [f"{_pulito(c.nome)}: {_pulito(c.valore)}" for c in self.campi]
         righe += ["", "Righe: " + " | ".join([_pulito(c) for c in self.colonne] + [_pulito(self.nome_quantita), "Prezzo"])]
         righe += [self._riga(r) for r in self.righe if not r.vuota]
-        righe += ["", f"Totale: {euro(self.totale)}"]
+        righe += ["", self.riga_totale]
         t = "\n".join(righe)
         if self.note.strip():
             t += "\n\nNote:\n" + self.note.strip()
@@ -158,9 +199,14 @@ class Scheda:
             if x.vuota:
                 continue
             testi = " — ".join(t for t in x.testi if t.strip())
-            q = "" if x.quante == 1 else f"{numero_scritto(x.quante)} × {euro(x.prezzo)} = "
-            r.append(f"• {testi}: {q}{euro(x.importo)}")
-        r += ["", f"*Totale: {euro(self.totale)}*"]
+            q = "" if x.quante == 1 and x.sconto == 0 else (
+                f"{numero_scritto(x.quante)} × {euro(x.prezzo)}" + (f" − {numero_scritto(x.sconto)}%" if x.sconto > 0 else "")
+                + " = ")
+            r.append(f"• {testi}: {q}{euro(x.importo)}" + (f" + IVA {numero_scritto(x.iva)}%" if x.iva > 0 else ""))
+        r.append("")
+        if self.iva > 0:
+            r += [f"Imponibile: {euro(self.imponibile)}", f"IVA: {euro(self.iva)}"]
+        r.append(f"*Totale: {euro(self.totale)}*")
         t = "\n".join(r)
         if self.note.strip():
             t += "\n\n" + self.note.strip()
@@ -209,15 +255,20 @@ class Scheda:
                     s.colonne = nomi[:-2]
             elif r.lstrip().startswith("•"):
                 corpo = r.lstrip()[1:]
+                dopo = corpo[corpo.rindex("→"):] if "→" in corpo else ""
                 if "→" in corpo:
                     corpo = corpo[:corpo.rindex("→")]
+
+                def per_cento(nome):
+                    m = re.search(nome + r"\s+([\d.,]+)\s*%", dopo, re.I)
+                    return (numero_da(m[1]) or 0) if m else 0
                 pezzi = [x.strip() for x in corpo.split("|")]
                 if len(pezzi) >= 2:
                     prezzo = centesimi_da(pezzi[-1]) or 0
                     q = pezzi[-2]
                     testi = pezzi[:-2]
                     testi += [""] * (len(s.colonne) - len(testi))
-                    s.righe.append(RigaScheda(testi[:len(s.colonne)], q or "1", prezzo))
+                    s.righe.append(RigaScheda(testi[:len(s.colonne)], q or "1", prezzo, per_cento("sconto"), per_cento("iva")))
             elif basso.startswith("totale:"):
                 pass
             elif basso == "note:":
@@ -231,7 +282,7 @@ class Scheda:
         if not s.nome:
             s.nome = "Scheda lavori"
         if not s.righe:
-            s.righe.append(RigaScheda([""] * len(s.colonne)))
+            s.righe.append(RigaScheda.nuova(len(s.colonne)))
         return s
 
 

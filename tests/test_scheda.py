@@ -56,6 +56,27 @@ def prove_dati():
        f"numero riletto ({r.numero}, {r.titolo})")
     ok(Scheda("Manutenzione auto", numero="12").titolo == "Manutenzione auto n. 12"
        and Scheda("Manutenzione auto").titolo == "Manutenzione auto", "titolo col numero")
+    # sconto e IVA: gli stessi numeri e le stesse righe del telefono
+    s = Scheda.da_modello(m)
+    s.data = date(2026, 12, 22)
+    s.righe[0].testi, s.righe[0].prezzo = ["0451103", "Filtro olio"], 1250
+    s.righe.append(RigaScheda(["0986494", "Pastiglie freni"], "1", 4000, 10, 22))
+    ok((s.righe[1].importo, s.righe[1].importo_iva, s.imponibile, s.iva, s.totale) == (3600, 792, 4850, 792, 5642),
+       f"sconto e IVA calcolati ({s.imponibile}, {s.iva}, {s.totale})")
+    t = s.testo
+    ok("• 0986494 | Pastiglie freni | 1 | 40,00 € → 36,00 € · sconto 10% · IVA 22%" in t
+       and "• 0451103 | Filtro olio | 1 | 12,50 € → 12,50 €\n" in t
+       and "Totale: 56,42 € (imponibile 48,50 €, IVA 7,92 €)" in t, "righe con sconto e IVA come il telefono")
+    r = Scheda.da_testo(t)
+    ok([(x.sconto, x.iva) for x in r.righe] == [(0, 0), (10, 22)] and r.totale == 5642 and r.testo == t
+       and r.note == "", "sconto e IVA riletti")
+    mr = s.riepilogo("Mario Rossi")
+    ok("• 0986494 — Pastiglie freni: 1 × 40,00 € − 10% = 36,00 € + IVA 22%" in mr
+       and "Imponibile: 48,50 €\nIVA: 7,92 €\n*Totale: 56,42 €*" in mr, "riepilogo con sconto e IVA")
+    from tknote.scheda import IVA_RIGHE
+    IVA_RIGHE["nuove"] = 22.0
+    ok(RigaScheda.nuova(2).iva == 22, "una riga nuova prende l'IVA delle Impostazioni")
+    IVA_RIGHE["nuove"] = 0.0
     v = Scheda.da_modello(MODELLI_PRONTI[0])
     ok(Scheda.da_testo(v.testo).testo == v.testo and len(Scheda.da_testo(v.testo).righe) == 1, "scheda vuota")
     ok(numero_da("1.000") == 1000 and numero_da("1.5") == 1.5 and numero_da("2,25") == 2.25, "numeri scritti a mano")
@@ -72,6 +93,7 @@ def prove_gui(foto=None):
     q = tkapp._prepara_app()
     imp = Settings()
     imp.setValue("settore", "auto")
+    imp.setValue("iva_righe", 22)
     a = tkapp.apri_archivio()
     w = tkapp.MainWindow(imp, a)
 
@@ -105,19 +127,26 @@ def prove_gui(foto=None):
     QTest.keyClicks(cella(1, 0), "0451103")
     QTest.keyClicks(cella(1, 1), "Filtro olio")
     QTest.keyClicks(cella(1, 3), "12,50")
+    ok(cella(1, 5).text() == "22", f"IVA delle Impostazioni sulla riga nuova ({cella(1, 5).text()})")
+    QTest.keyClicks(cella(1, 4), "10")
     p._aggiungi_riga()
     QTest.keyClicks(cella(2, 1), "Olio motore 5W30")
     cella(2, 2).clear()
     QTest.keyClicks(cella(2, 2), "4,5")
     QTest.keyClicks(cella(2, 3), "9")
-    ok(p.l_totale.text() == "53,00 €", f"totale a schermo ({p.l_totale.text()})")
+    ok(p.l_totale.text() == "63,14 €" and "Imponibile 51,75 €" in p.l_conto.text(),
+       f"totale a schermo ({p.l_totale.text()}, {p.l_conto.text()})")
     QTest.qWait(1300)
     n = next((x for x in a.note if x.scheda), None)
-    ok(n is not None and "Targa: AB123CD" in n.testo and "Totale: 53,00 €" in n.testo, "salvata da sola")
+    ok(n is not None and "Targa: AB123CD" in n.testo and "Totale: 63,14 € (imponibile 51,75 €, IVA 11,39 €)" in n.testo,
+       "salvata da sola")
+    from tknote.scheda_ui import html_scheda
+    h = html_scheda(p.s)
+    ok("Sconto</td>" in h and "IVA</td>" in h and "Imponibile" in h, "stampa con sconto e IVA")
     ok(n is not None and n.mappa["lista"] == 3, "nel database è lista = 3")
     p.crea_conto()
     conti = [x for x in a.note_in(c.id) if x.conto]
-    ok(len(conti) == 1 and "Importo: 53,00 €" in conti[0].testo, "conto da incassare creato dal totale")
+    ok(len(conti) == 1 and "Importo: 63,14 €" in conti[0].testo, "conto da incassare creato dal totale")
     p.salva_pdf()
     docs = a.documenti_in(c.id) if hasattr(a, "documenti_in") else [d for d in a.documenti if d.cartella == c.id]
     ok(len(docs) == 1 and docs[0].nome.endswith(".pdf") and docs[0].dimensione > 1000,
@@ -127,9 +156,37 @@ def prove_gui(foto=None):
         w.grab().save(foto)
         print("foto:", foto)
     w.indietro()
+    prove_storico(q, w, a, c, foto)
     prove_preferite(q, w, imp, a, c.id, foto)
     prove_accettazione(q, w, imp, a, foto)
     w.close()
+
+
+def prove_storico(q, w, a, c, foto=None):
+    """Nella cartella del cliente: «Storico lavori» con il totale di tutte le schede, un clic apre la scheda."""
+    from PySide6.QtWidgets import QFrame
+    w.apri_cartella(c)
+    q.processEvents()
+    pc = w._pagina_attuale()
+    ok(pc.b_storico.isVisibleTo(pc) and pc.b_storico.text() == "Storico lavori (1) · 63,14 €",
+       f"storico nella cartella del cliente ({pc.b_storico.text()})")
+    visto = {}
+
+    def guarda(d):
+        q.processEvents()
+        righe = d.findChildren(QFrame, "lavorofatto")
+        visto["righe"] = len(righe)
+        if foto:
+            d.grab().save(foto.replace(".png", "-storico.png"))
+        righe[0].clic.emit()
+    _nel_dialogo(q, guarda)
+    pc.b_storico.click()
+    q.processEvents()
+    ok(visto.get("righe") == 1, f"una scheda nello storico ({visto.get('righe')})")
+    ed = w._pagina_attuale()
+    ok(getattr(ed, "scheda", None) is not None, "dallo storico si apre la scheda")
+    w.indietro()
+    w.indietro()
 
 
 def _nel_dialogo(q, fai):

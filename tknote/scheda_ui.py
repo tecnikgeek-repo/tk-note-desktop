@@ -20,7 +20,7 @@ from tknote.campi_cliente import leggi_intestazione
 from tknote.comuni import apri_url, copia_testo, svuota
 from tknote.conto import Conto, centesimi_da, euro, giorno_scritto, importo_nel_campo
 from tknote.grafica import GRIGIO_500, NAVY, ROSSO, Cliccabile, LayoutFluido, campo_data, TkDialog, avviso, conferma, ic, mini, pulsante, scegli
-from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, tutti_i_modelli
+from tknote.scheda import MODELLI_PRONTI, Modello, RigaScheda, Scheda, Campo, numero_da, numero_scritto, tutti_i_modelli
 
 
 # ── settori ──
@@ -307,27 +307,39 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
     p.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
              "<tr style='background:#f1f5f9; font-weight:bold;'>")
     p += [f"<td>{e(c)}</td>" for c in s.colonne]
-    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>",
-          "<td align='right'>Importo</td></tr>"]
+    sc, iv = s.con_sconto, s.con_iva
+    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>"]
+    p += ["<td align='right'>Sconto</td>"] if sc else []
+    p += ["<td align='right'>Importo</td>"] + (["<td align='right'>IVA</td>"] if iv else []) + ["</tr>"]
     from tknote.scheda import numero_scritto
+
+    def per_cento(x):
+        return f"{numero_scritto(x)}%" if x > 0 else ""
     for r in s.righe:
         if r.vuota:
             continue
         p.append("<tr>" + "".join(f"<td style='border-bottom:1px solid #cbd5e1'>{e(r.testi[k] if k < len(r.testi) else '')}"
                                   "</td>" for k in range(len(s.colonne))))
         p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_scritto(r.quante)}</td>",
-              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.prezzo)}</td>",
-              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.importo)}</td></tr>"]
+              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.prezzo)}</td>"]
+        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{per_cento(r.sconto)}</td>"] if sc else []
+        p.append(f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.importo)}</td>")
+        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{per_cento(r.iva)}</td>"] if iv else []
+        p.append("</tr>")
     piene = sum(1 for r in s.righe if not r.vuota)
     vuote = (12 - piene if piene < 10 else 2) if acc else 0
     p += ["<tr>" + "".join("<td height='18' style='border-bottom:1px solid #cbd5e1'>&nbsp;</td>"
-                           for _ in range(len(s.colonne) + 3)) + "</tr>"] * vuote
+                           for _ in range(len(s.colonne) + 3 + sc + iv)) + "</tr>"] * vuote
     if acc and s.totale == 0:
         # senza prezzi il totale resta in bianco, da scrivere a penna
         p.append("</table><br><table width='100%'><tr><td></td><td width='240' style='border:1px solid #0f172a; "
                  "font-size:14pt; font-weight:bold; padding:6px;'>&nbsp;Totale</td></tr></table>")
     else:
-        p.append("</table><br><table width='100%'><tr><td align='right'>"
+        p.append("</table><br><table width='100%'>")
+        if s.iva > 0:
+            p += [f"<tr><td align='right' style='font-size:10.5pt;'>{n} &nbsp;<b>{euro(x)}</b> &nbsp;</td></tr>"
+                  for n, x in (("Imponibile", s.imponibile), ("IVA", s.iva))]
+        p.append("<tr><td align='right'>"
                  f"<span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
                  f"&nbsp; Totale &nbsp;{euro(s.totale)} &nbsp;</span></td></tr></table>")
     if not acc and s.note.strip():
@@ -447,6 +459,10 @@ class PannelloScheda(QWidget):
         h.setContentsMargins(18, 12, 18, 12)
         h.addWidget(pulsante("Aggiungi una riga", self._aggiungi_riga, "piu"))
         h.addStretch(1)
+        self.l_conto = QLabel()
+        self.l_conto.setStyleSheet(f"color:{GRIGIO_500}; font-size:13px; font-weight:700; background:transparent;")
+        h.addWidget(self.l_conto)
+        h.addSpacing(14)
         h.addWidget(_titoletto("Totale"))
         self.l_totale = QLabel()
         self.l_totale.setStyleSheet(f"color:{NAVY}; font-size:28px; font-weight:900; background:transparent;")
@@ -558,7 +574,7 @@ class PannelloScheda(QWidget):
     def _costruisci_righe(self):
         s = self.s
         svuota(self.griglia)
-        intest = s.colonne + [s.nome_quantita, "Prezzo €", "Importo"]
+        intest = s.colonne + [s.nome_quantita, "Prezzo €", "Sconto %", "IVA %", "Importo"]
         for k, nome in enumerate(intest):
             l = _titoletto(nome)
             if k >= len(s.colonne):
@@ -581,14 +597,22 @@ class PannelloScheda(QWidget):
             p.setPlaceholderText("0,00")
             p.textEdited.connect(lambda t, x=r, w=p: self._prezzo(x, t, w))
             self.griglia.addWidget(p, i, len(s.colonne) + 1)
+            for j, (nome, val) in enumerate((("sconto", r.sconto), ("iva", r.iva))):
+                x = QLineEdit(numero_scritto(val) if val > 0 else "")
+                x.setFixedWidth(64)
+                x.setAlignment(Qt.AlignmentFlag.AlignRight)
+                x.setPlaceholderText("0")
+                x.setObjectName(nome)
+                x.textEdited.connect(lambda t, rr=r, n=nome, w=x: self._per_cento(rr, n, t, w))
+                self.griglia.addWidget(x, i, len(s.colonne) + 2 + j)
             imp = QLabel()
             imp.setMinimumWidth(84)
             imp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             imp.setStyleSheet(f"color:{NAVY}; font-weight:800; background:transparent;")
             self.importi.append((r, imp))
-            self.griglia.addWidget(imp, i, len(s.colonne) + 2)
+            self.griglia.addWidget(imp, i, len(s.colonne) + 4)
             self.griglia.addWidget(mini("chiudi", "Togli la riga", lambda _=False, x=r: self._togli(x), "#94a3b8"),
-                                   i, len(s.colonne) + 3)
+                                   i, len(s.colonne) + 5)
         for k in range(len(s.colonne)):
             self.griglia.setColumnStretch(k, 3 if s.colonne[k].lower().startswith(("desc", "lavoraz", "prodott", "serviz"))
                                           or len(s.colonne) == 1 else 1)
@@ -597,7 +621,10 @@ class PannelloScheda(QWidget):
     def _ridisegna(self):
         for r, l in self.importi:
             l.setText(euro(r.importo))
+            l.setToolTip(f"+ IVA {euro(r.importo_iva)}" if r.importo_iva else "")
         self.l_totale.setText(euro(self.s.totale))
+        self.l_conto.setText(f"Imponibile {euro(self.s.imponibile)}  ·  IVA {euro(self.s.iva)}" if self.s.iva > 0 else "")
+        self.l_conto.setVisible(self.s.iva > 0)
         self.l_quante.setText(str(sum(1 for r in self.s.righe if not r.vuota)))
 
     # ── campi ──
@@ -631,12 +658,22 @@ class PannelloScheda(QWidget):
             self.cambiato()
         self._ridisegna()
 
+    def _per_cento(self, r, nome, t, w):
+        x = 0 if not t.strip() else numero_da(t.replace("%", ""))
+        ok = x is not None and 0 <= x <= 100
+        w.setStyleSheet("" if ok else f"border-color:{ROSSO};")
+        w.setToolTip("" if ok else "Un numero da 0 a 100, es. 22")
+        if ok:
+            setattr(r, nome, float(x))
+            self.cambiato()
+        self._ridisegna()
+
     def _note(self):
         self.s.note = self.e_note.toPlainText()
         self.cambiato()
 
     def _aggiungi_riga(self):
-        self.s.righe.append(RigaScheda([""] * len(self.s.colonne)))
+        self.s.righe.append(RigaScheda.nuova(len(self.s.colonne)))
         self.cambiato()
         self._costruisci_righe()
 
@@ -646,7 +683,7 @@ class PannelloScheda(QWidget):
             return
         self.s.righe.remove(r)
         if not self.s.righe:
-            self.s.righe.append(RigaScheda([""] * len(self.s.colonne)))
+            self.s.righe.append(RigaScheda.nuova(len(self.s.colonne)))
         self.cambiato()
         self._costruisci_righe()
 

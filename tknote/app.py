@@ -159,6 +159,8 @@ class Regista(QObject):
     def __init__(self, archivio, impostazioni):
         super().__init__()
         self.archivio, self.impostazioni = archivio, impostazioni
+        from tknote.scheda import IVA_RIGHE
+        IVA_RIGHE["nuove"] = float(impostazioni.value("iva_righe", 22))
         self.lavoro = None
         self.in_corso = False
         self.esito = ""
