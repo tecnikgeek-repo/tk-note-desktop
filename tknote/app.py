@@ -864,12 +864,21 @@ class MainWindow(QMainWindow):
             dati=[(T("I tuoi dati"), data_dir(), T("Note e documenti restano su questo computer e, se colleghi Google "
                                               "Drive, nella cartella che scegli del tuo Drive."))],
             url_sorgente=URL_SORGENTE, cartella_licenze=cartella_licenze(),
-            # Microsoft Store: aggiornamenti e icone del programma li gestisce Windows
+            # Microsoft Store: gli aggiornamenti li gestisce Windows; l'icona sul Desktop la rifà tk_icona_store
             su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if IS_WIN and not da_store() else None,
+            su_icona_desktop=self._icona_desktop if IS_WIN else None,
             altrove=(T("C'è anche per Android e iPhone"), "https://pietrodefilippis.it/app/"), parent=self).exec()
 
     def _icona_desktop(self):
+        if da_store():
+            from tknote import tk_icona_store
+            try:
+                tk_icona_store.crea("tk-note", "tk-note - Note, liste e cartelle dei clienti")
+            except OSError:
+                avviso(self, T("Non riesco a creare l'icona sul Desktop: riprova, oppure apri il programma dal menu Start."))
+                return
+            avviso(self, T("Icona creata sul Desktop."), tipo="ok")
+            return
         try:
             path = create_desktop_shortcut()
         except Exception as exc:  # noqa: BLE001
@@ -1111,5 +1120,13 @@ def main():
         win.avvia_sincronizzazione()
         win.check_updates(False)
         pro.invito(win)
+        if da_store():  # icona sul Desktop al primo avvio (una volta sola, segno nella cartella privata del pacchetto)
+            def icona():
+                try:
+                    from tknote import tk_icona_store
+                    tk_icona_store.primo_avvio("tk-note", "tk-note - Note, liste e cartelle dei clienti")
+                except Exception:  # noqa: BLE001
+                    pass
+            QTimer.singleShot(3000, icona)
     QTimer.singleShot(300, primo_avvio)
     sys.exit(app.exec())

@@ -32,6 +32,17 @@ def run(fase, cartella):
     prova("da_store", store.da_store)
     prova("id_app", store.id_app)
     prova("eseguibile", store.eseguibile)
+
+    def icona():
+        """Icona sul Desktop: identità dell'app dentro il pacchetto e collegamento creato (poi cancellato)."""
+        from tknote import tk_icona_store
+        if not tk_icona_store.id_app():
+            return False
+        f = tk_icona_store.crea("tk-note-prova", "prova")
+        ok = os.path.isfile(f)
+        os.remove(f)
+        return ok
+    prova("icona_desktop", icona)
     prova("cartella_dati", data_dir)
     if fase == "alias":  # aperto da fuori, come fa tk-clienti
         fine()

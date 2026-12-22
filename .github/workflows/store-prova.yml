@@ -107,7 +107,7 @@ jobs:
           if (-not (Test-Path "$D\tk-clienti-aperto.txt")) { $no += 'tk-note dello Store non apre tk-clienti del sito' }
           Add-AppxPackage $m[1].FullName
           $b = Prova dopo
-          foreach ($k in 'da_store','dati_del_sito','clienti_del_sito','lingua_del_sito','scrive_dati','certificati','accesso_google','segreti','coppia_con_tk_clienti','pdf','leggi_pdf','excel','stampanti') { if ($a.$k -ne $true) { $no += "prima: $k" } }
+          foreach ($k in 'da_store','icona_desktop','dati_del_sito','clienti_del_sito','lingua_del_sito','scrive_dati','certificati','accesso_google','segreti','coppia_con_tk_clienti','pdf','leggi_pdf','excel','stampanti') { if ($a.$k -ne $true) { $no += "prima: $k" } }
           foreach ($k in 'da_store','dati_conservati','dati_del_sito','segreti','pdf','excel') { if ($b.$k -ne $true) { $no += "dopo: $k" } }
           Get-AppxPackage TecnikGeek.tk-note.Prova | Remove-AppxPackage
           if (-not (Test-Path "$sito\tk_note.db")) { $no += 'la disinstallazione ha toccato i dati' }
