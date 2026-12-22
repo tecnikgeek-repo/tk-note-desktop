@@ -294,8 +294,74 @@ def storico_lavori(ctx, c):
         v.addWidget(r)
     v.addStretch(1)
     _altezza(area, ctx.finestra)
-    d.pulsanti([("Chiudi", "accento", d.reject)])
+    # un solo PDF con tutti i lavori e il totale, come nella scheda: al cliente o in stampa
+    d.pulsanti(([("Stampa", "ghost", lambda: stampa_storico(ctx, c)),
+                 ("Manda al cliente", "ghost", lambda: manda_storico(ctx, c))] if l else [])
+               + [("Chiudi", "accento", d.reject)])
     d.exec()
+
+
+def _html_storico(ctx, c):
+    from tknote.campi_cliente import leggi_intestazione
+    from tknote.scheda_ui import html_storico
+    return html_storico([s for _, s in lavori_del_cliente(ctx.archivio, c.id)], c.nome,
+                        [c.telefono, c.email, c.indirizzo], leggi_intestazione(ctx.impostazioni))
+
+
+def stampa_storico(ctx, c):
+    from tknote.grafica import avviso
+    from tknote.scheda_ui import stampa_html
+    try:
+        if stampa_html(ctx, _html_storico(ctx, c), f"Storico lavori {c.nome}"):
+            ctx.avvisa("Mandato alla stampante")
+    except Exception:  # noqa: BLE001
+        avviso(ctx.finestra, "Non sono riuscito a stampare lo storico. Riprova.")
+
+
+def salva_pdf_storico(ctx, c):
+    """Il PDF dello storico nella cartella del cliente: se c'è già (stesso nome) si sovrascrive. True = aggiornato."""
+    import os
+    import tempfile
+    from tknote.scheda_ui import nome_file_storico, pdf_da_html
+    a = ctx.archivio
+    nome = nome_file_storico(c)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = os.path.join(tmp, nome)
+        pdf_da_html(_html_storico(ctx, c), f, f"Storico lavori {c.nome}")
+        uguale = next((d for d in a.documenti_in(c.id) if d.nome.lower() == nome.lower()), None)
+        if uguale is not None:
+            a.sostituisci_documento(uguale, f)
+        else:
+            a.aggiungi_documento(c.id, nome, f)
+    return uguale is not None
+
+
+def manda_storico(ctx, c):
+    """Come «Manda la scheda»: testo con WhatsApp, email o copiato, oppure il PDF salvato nella cartella."""
+    from urllib.parse import quote
+    from tknote.comuni import apri_url, copia_testo
+    from tknote.grafica import avviso, scegli
+    from tknote.scheda import riepilogo_storico
+    t = riepilogo_storico(c.nome, [s for _, s in lavori_del_cliente(ctx.archivio, c.id)])
+    k = scegli(ctx.finestra, "Manda lo storico al cliente", [
+        ("whatsapp", "telefono", "Con WhatsApp (testo)"),
+        ("email", "posta", "Per email (testo)"),
+        ("copia", "copia", "Copia il testo"),
+        ("pdf", "pdf", "Salva il PDF nella cartella, da allegare"),
+    ])
+    if k == "whatsapp":
+        apri_url("https://api.whatsapp.com/send?text=" + quote(t))
+    elif k == "email":
+        apri_url(f"mailto:?subject={quote('Storico lavori')}&body={quote(t.replace('*', ''))}")
+    elif k == "copia":
+        copia_testo(t)
+        ctx.avvisa("Storico copiato: incollalo nel messaggio")
+    elif k == "pdf":
+        try:
+            aggiornato = salva_pdf_storico(ctx, c)
+            ctx.avvisa(f"PDF {'aggiornato' if aggiornato else 'salvato'} nella cartella di {c.nome}")
+        except Exception:  # noqa: BLE001
+            avviso(ctx.finestra, "Non sono riuscito a salvare il PDF. Riprova.")
 
 
 def descrivi_lavoro(s):

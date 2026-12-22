@@ -372,3 +372,22 @@ def tutti_i_modelli(personali):
     per_id = {m.id: m for m in personali}
     pronti = {p.id for p in MODELLI_PRONTI}
     return [per_id.get(p.id) or p.copia() for p in MODELLI_PRONTI] + [m for m in personali if m.id not in pronti]
+
+
+def riepilogo_storico(cliente, lavori):
+    """Lo storico dei lavori di un cliente come messaggio: una riga per lavoro, poi il totale di tutti (come
+    riepilogoStorico dell'app)."""
+    r = ["*Storico lavori*"] + ([cliente.strip()] if cliente.strip() else []) + [""]
+    for s in lavori:
+        cosa = " · ".join(x for x in (s.titolo, s.oggetto) if x.strip())
+        righe = ", ".join(" ".join(t for t in x.testi if t.strip()) for x in s.righe if not x.vuota)
+        r.append(f"• {giorno_scritto(s.data)} {cosa}: {euro(s.totale)}")
+        if righe:
+            r.append(f"  {righe}")
+    imponibile = sum(s.imponibile for s in lavori)
+    iva = sum(s.iva for s in lavori)
+    r.append("")
+    if iva > 0:
+        r += [f"Imponibile: {euro(imponibile)}", f"IVA: {euro(iva)}"]
+    r.append(f"*Totale: {euro(imponibile + iva)}*")
+    return "\n".join(r)

@@ -265,27 +265,11 @@ def schede_preferite(ctx):
 # ── stampa e PDF ──
 
 def html_scheda(s, cliente="", contatti=(), intestazione=None):
-    from tknote.campi_cliente import righe_intestazione
     e = html.escape
     i = intestazione or {}
-    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>"]
-    # intestazione dell'attività (Impostazioni → La tua attività)
-    attivita, righe_att = righe_intestazione(i)
-    if attivita or righe_att:
-        if attivita:
-            p.append(f"<div style='font-size:14pt; font-weight:bold;'>{e(attivita)}</div>")
-        p += [f"<div style='font-size:8.5pt; color:#475569;'>{e(r)}</div>" for r in righe_att]
-        p.append("<hr style='border:0; height:1px; background:#cbd5e1; color:#cbd5e1;'><br>")
-    p += [
-         "<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
-         f"<div style='font-size:20pt; font-weight:bold;'>{e(s.titolo)}</div>",
-         f"<div style='font-size:10.5pt;'>Data: {giorno_scritto(s.data)}</div></td>"]
-    if cliente.strip():
-        p.append("<td valign='top' align='right'><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
-                 f"CLIENTE</div><div style='font-size:12pt; font-weight:bold;'>{e(cliente.strip())}</div>")
-        p += [f"<div style='font-size:9pt;'>{e(c.strip())}</div>" for c in contatti if c and c.strip()]
-        p.append("</td>")
-    p.append("</tr></table><hr style='border:0; height:2px; background:#ea580c; color:#ea580c;'>")
+    # intestazione dell'attività (Impostazioni → La tua attività), titolo e cliente
+    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>",
+         _html_testa(i, s.titolo, f"Data: {giorno_scritto(s.data)}", cliente, contatti)]
     campi = [c for c in s.campi if c.valore.strip()]
     if campi:
         p.append("<table cellspacing='0' cellpadding='4'><tr>")
@@ -302,34 +286,8 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
                  "</td></tr></table><br>"
                  "<div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>LAVORI E RICAMBI</div>")
 
-    def prezzo(c):
-        return "" if acc and c == 0 else euro(c)
-    p.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
-             "<tr style='background:#f1f5f9; font-weight:bold;'>")
-    p += [f"<td>{e(c)}</td>" for c in s.colonne]
-    sc, iv = s.con_sconto, s.con_iva
-    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>"]
-    p += ["<td align='right'>Sconto</td>"] if sc else []
-    p += ["<td align='right'>Importo</td>"] + (["<td align='right'>IVA</td>"] if iv else []) + ["</tr>"]
-    from tknote.scheda import numero_scritto
-
-    def per_cento(x):
-        return f"{numero_scritto(x)}%" if x > 0 else ""
-    for r in s.righe:
-        if r.vuota:
-            continue
-        p.append("<tr>" + "".join(f"<td style='border-bottom:1px solid #cbd5e1'>{e(r.testi[k] if k < len(r.testi) else '')}"
-                                  "</td>" for k in range(len(s.colonne))))
-        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{numero_scritto(r.quante)}</td>",
-              f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.prezzo)}</td>"]
-        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{per_cento(r.sconto)}</td>"] if sc else []
-        p.append(f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{prezzo(r.importo)}</td>")
-        p += [f"<td align='right' style='border-bottom:1px solid #cbd5e1'>{per_cento(r.iva)}</td>"] if iv else []
-        p.append("</tr>")
     piene = sum(1 for r in s.righe if not r.vuota)
-    vuote = (12 - piene if piene < 10 else 2) if acc else 0
-    p += ["<tr>" + "".join("<td height='18' style='border-bottom:1px solid #cbd5e1'>&nbsp;</td>"
-                           for _ in range(len(s.colonne) + 3 + sc + iv)) + "</tr>"] * vuote
+    p.append(_html_righe(s, (12 - piene if piene < 10 else 2) if acc else 0))
     if acc and s.totale == 0:
         # senza prezzi il totale resta in bianco, da scrivere a penna
         p.append("</table><br><table width='100%'><tr><td></td><td width='240' style='border:1px solid #0f172a; "
@@ -354,6 +312,135 @@ def html_scheda(s, cliente="", contatti=(), intestazione=None):
     p += [f"<br><div style='font-size:8.5pt; color:#475569;'>{e(r).replace(chr(10), '<br>')}</div>" for r in piede if r]
     p.append("</body></html>")
     return "".join(p)
+
+
+def _html_righe(s, vuote=0):
+    """La tabella delle righe di una scheda (anche nello storico). Sconto e IVA solo se qualche riga li ha: le schede
+    di sempre restano come prima. Nell'accettazione i prezzi a zero restano in bianco e ci sono [vuote] righe da
+    riempire a penna."""
+    from tknote.scheda import numero_scritto
+    e = html.escape
+    acc = s.accettazione
+    sc, iv = s.con_sconto, s.con_iva
+    bordo = "border-bottom:1px solid #cbd5e1"
+
+    def prezzo(c):
+        return "" if acc and c == 0 else euro(c)
+
+    def per_cento(x):
+        return f"{numero_scritto(x)}%" if x > 0 else ""
+    p = ["<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse; font-size:9.5pt;'>"
+         "<tr style='background:#f1f5f9; font-weight:bold;'>"]
+    p += [f"<td>{e(c)}</td>" for c in s.colonne]
+    p += [f"<td align='right'>{e(s.nome_quantita)}</td>", "<td align='right'>Prezzo</td>"]
+    p += ["<td align='right'>Sconto</td>"] if sc else []
+    p += ["<td align='right'>IVA</td>"] if iv else []
+    p.append("<td align='right'>Importo</td></tr>")
+    for r in s.righe:
+        if r.vuota:
+            continue
+        p.append("<tr>" + "".join(f"<td style='{bordo}'>{e(r.testi[k] if k < len(r.testi) else '')}</td>"
+                                  for k in range(len(s.colonne))))
+        p += [f"<td align='right' style='{bordo}'>{numero_scritto(r.quante)}</td>",
+              f"<td align='right' style='{bordo}'>{prezzo(r.prezzo)}</td>"]
+        p += [f"<td align='right' style='{bordo}'>{per_cento(r.sconto)}</td>"] if sc else []
+        p += [f"<td align='right' style='{bordo}'>{per_cento(r.iva)}</td>"] if iv else []
+        p.append(f"<td align='right' style='{bordo}'>{prezzo(r.importo)}</td></tr>")
+    p += ["<tr>" + "".join(f"<td height='18' style='{bordo}'>&nbsp;</td>"
+                           for _ in range(len(s.colonne) + 3 + sc + iv)) + "</tr>"] * vuote
+    p.append("</table>")
+    return "".join(p)
+
+
+def _html_testa(i, titolo, sotto, cliente, contatti):
+    """Intestazione dell'attività, titolo a sinistra e cliente a destra, poi la riga arancione."""
+    from tknote.campi_cliente import righe_intestazione
+    e = html.escape
+    p = []
+    attivita, righe_att = righe_intestazione(i)
+    if attivita or righe_att:
+        if attivita:
+            p.append(f"<div style='font-size:14pt; font-weight:bold;'>{e(attivita)}</div>")
+        p += [f"<div style='font-size:8.5pt; color:#475569;'>{e(r)}</div>" for r in righe_att]
+        p.append("<hr style='border:0; height:1px; background:#cbd5e1; color:#cbd5e1;'><br>")
+    p += ["<table width='100%' cellspacing='0' cellpadding='0'><tr><td valign='top'>",
+          f"<div style='font-size:20pt; font-weight:bold;'>{e(titolo)}</div>",
+          f"<div style='font-size:10.5pt;'>{e(sotto)}</div></td>"]
+    if cliente.strip():
+        p.append("<td valign='top' align='right'><div style='font-size:7.5pt; color:#64748b; font-weight:bold;'>"
+                 f"CLIENTE</div><div style='font-size:12pt; font-weight:bold;'>{e(cliente.strip())}</div>")
+        p += [f"<div style='font-size:9pt;'>{e(c.strip())}</div>" for c in contatti if c and c.strip()]
+        p.append("</td>")
+    p.append("</tr></table><hr style='border:0; height:2px; background:#ea580c; color:#ea580c;'>")
+    return "".join(p)
+
+
+def html_storico(lavori, cliente="", contatti=(), intestazione=None, oggi=None):
+    """Lo storico dei lavori di un cliente in un solo PDF: ogni scheda con data, dati, righe e totale, poi il totale
+    di tutte. Come pdfStorico dell'app."""
+    import datetime
+    e = html.escape
+    i = intestazione or {}
+    imponibile = sum(s.imponibile for s in lavori)
+    iva = sum(s.iva for s in lavori)
+    quanti = "1 lavoro" if len(lavori) == 1 else f"{len(lavori)} lavori"
+    p = ["<html><body style='font-family:Segoe UI, Arial, sans-serif; color:#0f172a;'>",
+         _html_testa(i, "Storico lavori", f"{quanti} · al {giorno_scritto(oggi or datetime.date.today())}", cliente,
+                     contatti)]
+    for s in lavori:
+        p.append("<br><table width='100%' cellspacing='0' cellpadding='0'><tr>"
+                 f"<td style='font-size:12pt; font-weight:bold;'>{e(giorno_scritto(s.data) + ' · ' + s.titolo)}</td>"
+                 f"<td align='right' style='font-size:12pt; font-weight:bold;'>{euro(s.totale)}</td></tr></table>")
+        campi = [c for c in s.campi if c.valore.strip()]
+        if campi:
+            p.append("<div style='font-size:9pt; color:#475569;'>"
+                     + " &nbsp; ".join(e(f"{c.nome}: {c.valore.strip()}") for c in campi) + "</div>")
+        if any(not r.vuota for r in s.righe):
+            p.append(_html_righe(s))
+        if s.iva > 0:
+            p.append(f"<div align='right' style='font-size:9pt; color:#475569;'>Imponibile {euro(s.imponibile)} · "
+                     f"IVA {euro(s.iva)} · Totale {euro(s.totale)}</div>")
+    p.append("<br><table width='100%'>")
+    if iva > 0:
+        p += [f"<tr><td align='right' style='font-size:10.5pt;'>{n} &nbsp;<b>{euro(x)}</b> &nbsp;</td></tr>"
+              for n, x in (("Imponibile", imponibile), ("IVA", iva))]
+    p.append("<tr><td align='right'><span style='background:#0f172a; color:#ffffff; font-size:14pt; font-weight:bold;'>"
+             f"&nbsp; Totale di tutti i lavori &nbsp;{euro(imponibile + iva)} &nbsp;</span></td></tr></table>")
+    p.append("</body></html>")
+    return "".join(p)
+
+
+def nome_file_storico(c):
+    """Il PDF dello storico: uno per cliente, salvato di nuovo si aggiorna."""
+    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', " ", f"Storico lavori {c.nome}")).strip() + ".pdf"
+
+
+def pdf_da_html(h, percorso, titolo):
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setOutputFileName(percorso)
+    printer.setDocName(titolo)
+    _a4(printer)
+    doc = QTextDocument()
+    doc.setDocumentMargin(0)
+    doc.setHtml(h)
+    doc.print_(printer)
+
+
+def stampa_html(ctx, h, titolo):
+    """Finestra della stampante, poi stampa. False = annullata."""
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setDocName(titolo)
+    _a4(printer)
+    dlg = QPrintDialog(printer, ctx.finestra)
+    dlg.setWindowTitle(f"Stampa «{titolo}»")
+    if dlg.exec() != QPrintDialog.DialogCode.Accepted:
+        return False
+    doc = QTextDocument()
+    doc.setDocumentMargin(0)
+    doc.setHtml(h)
+    doc.print_(printer)
+    return True
 
 
 def _documento(s, cliente, contatti, intestazione=None):

@@ -73,6 +73,18 @@ def prove_dati():
     mr = s.riepilogo("Mario Rossi")
     ok("• 0986494 — Pastiglie freni: 1 × 40,00 € − 10% = 36,00 € + IVA 22%" in mr
        and "Imponibile: 48,50 €\nIVA: 7,92 €\n*Totale: 56,42 €*" in mr, "riepilogo con sconto e IVA")
+    from tknote.scheda import riepilogo_storico
+    a_ = Scheda.da_modello(m)
+    a_.data, a_.campi = date(2026, 12, 22), [Campo("Targa", "AB123CD")]
+    a_.righe = [RigaScheda(["0986494", "Pastiglie freni"], "1", 4000, 10, 22)]
+    b_ = Scheda.da_modello(m)
+    b_.data, b_.righe = date(2026, 11, 20), [RigaScheda(["", "Cambio olio e filtri"], "1", 8500)]
+    atteso = ("*Storico lavori*\nMario Rossi\n\n"
+              "• 22/12/2026 Manutenzione auto · AB123CD: 43,92 €\n  0986494 Pastiglie freni\n"
+              "• 20/11/2026 Manutenzione auto: 85,00 €\n  Cambio olio e filtri\n\n"
+              "Imponibile: 121,00 €\nIVA: 7,92 €\n*Totale: 128,92 €*")
+    st = riepilogo_storico("Mario Rossi", [a_, b_])
+    ok(st == atteso, "storico come messaggio, uguale al telefono" + ("" if st == atteso else f"\n{st}"))
     from tknote.scheda import IVA_RIGHE
     IVA_RIGHE["nuove"] = 22.0
     ok(RigaScheda.nuova(2).iva == 22, "una riga nuova prende l'IVA delle Impostazioni")
@@ -176,6 +188,8 @@ def prove_storico(q, w, a, c, foto=None):
         q.processEvents()
         righe = d.findChildren(QFrame, "lavorofatto")
         visto["righe"] = len(righe)
+        from PySide6.QtWidgets import QPushButton
+        visto["pulsanti"] = {b.text() for b in d.findChildren(QPushButton)} & {"Stampa", "Manda al cliente"}
         if foto:
             d.grab().save(foto.replace(".png", "-storico.png"))
         righe[0].clic.emit()
@@ -183,6 +197,17 @@ def prove_storico(q, w, a, c, foto=None):
     pc.b_storico.click()
     q.processEvents()
     ok(visto.get("righe") == 1, f"una scheda nello storico ({visto.get('righe')})")
+    ok(visto.get("pulsanti") == {"Stampa", "Manda al cliente"}, f"stampa e manda nello storico ({visto.get('pulsanti')})")
+    from tknote.accettazione import _html_storico, salva_pdf_storico
+    h = _html_storico(w, c)
+    ok("Storico lavori" in h and "Totale di tutti i lavori &nbsp;63,14 €" in h and "Filtro olio" in h,
+       "PDF dello storico con i lavori e il totale")
+    ok(salva_pdf_storico(w, c) is False and salva_pdf_storico(w, c) is True, "PDF dello storico salvato, poi aggiornato")
+    docs = [d for d in a.documenti_in(c.id) if d.nome == "Storico lavori Mario Rossi.pdf"]
+    ok(len(docs) == 1 and docs[0].dimensione > 1000, f"un solo PDF dello storico nella cartella ({len(docs)})")
+    if foto:
+        from tknote.scheda_ui import pdf_da_html
+        pdf_da_html(h, foto.replace(".png", "-storico.pdf"), "Storico lavori")
     ed = w._pagina_attuale()
     ok(getattr(ed, "scheda", None) is not None, "dallo storico si apre la scheda")
     w.indietro()
