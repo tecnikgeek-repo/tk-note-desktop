@@ -315,6 +315,19 @@ def modifica_foglio(ctx, d):
         return
     base = os.path.splitext(d.nome)[0]
     nome = f"{base} (da modificare).xlsx"
+    # la copia c'è già: si continua lì, non se ne fa un'altra a ogni modifica
+    gia = next((x for x in ctx.archivio.documenti_in(d.cartella) if x.id != d.id and x.nome.lower() == nome.lower()), None)
+    if gia is not None:
+        try:
+            with open(ctx.archivio.file_di(gia), "rb") as fh:
+                letti = lettura.leggi_documento("xlsx", fh.read())
+        except Exception:  # noqa: BLE001
+            letti = None  # copia illeggibile: se ne fa una nuova qui sotto
+        if isinstance(letti, list):
+            ctx.avvisa(f"Continui in «{nome}», la copia che stai già modificando")
+            ctx.indietro()
+            ctx._apri(ModificaFoglio(ctx, gia, letti))
+            return
     if not conferma(ctx.finestra, "Modificare una copia?",
                     f"Il foglio si modifica in «{nome}», nella stessa cartella: l'originale resta com'è. Nella copia "
                     "restano testi e numeri, non le formule, i colori e i bordi.", "Crea la copia"):

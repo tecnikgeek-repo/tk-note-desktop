@@ -172,6 +172,21 @@ def main():
         ok(nomi == ["Preventivo (altra versione).pdf", "Preventivo.pdf"], f"conflitto: due versioni ({nomi})")
         ok(sorted(d.nome for d in pc.documenti) == nomi, "stesse due versioni sul PC")
 
+        # 4b. modificato più volte sul PC col telefono fermo: niente «altra versione» in più (segnalato da un cliente:
+        # 4-5 Excel a ogni modifica). Il telefono resta indietro: non è una modifica sua, è solo vecchio
+        prima = len(pc.documenti)
+        dp = next(d for d in pc.documenti if d.nome == "Preventivo.pdf")
+        for v in (b"v2", b"v3", b"v4", b"v5"):
+            open(pc.file_di(dp), "wb").write(v)
+            pc.controlla_documenti()
+            s_pc().esegui()
+        ok(len(pc.documenti) == prima, f"niente doppioni col telefono fermo ({len(pc.documenti)} invece di {prima})")
+        s_tel().esegui()
+        s_pc().esegui()
+        dt = next(d for d in tel.documenti if d.nome == "Preventivo.pdf")
+        ok(open(tel.file_di(dt), "rb").read() == b"v5" and len(tel.documenti) == prima and len(pc.documenti) == prima,
+           "l'ultima versione arriva al telefono, senza doppioni")
+
         # 5. formato compatibile col telefono: chiavi e tipi del file dati
         j = json.loads(nuvola.f["dati-aa11.json"][1])
         ok(j["app"] == "tk-note" and j["formato"] == 1, "intestazione del file dati")

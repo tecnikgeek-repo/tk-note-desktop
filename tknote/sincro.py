@@ -485,8 +485,8 @@ class Sincronizzatore:
                     continue
                 self.nuvola.carica(nome, copia)
                 doc[nome] = FileNuvola("", nome, datetime.now(timezone.utc))
-            if d.hash_sync != d.hash:
-                d.hash_sync = d.hash
+            if (_versioni(d) or [None])[0] != d.hash:
+                d.hash_sync = _con_versione(d.hash, d)
                 a.scrivi_riga(d)
         mio = os.path.join(self.temp, self._mio_file)
         with open(mio, "w", encoding="utf-8") as fh:
@@ -574,8 +574,10 @@ class Sincronizzatore:
             d = doc.get(r["uid"])
             remoto = r["hash"]
             diverso = d is not None and remoto != d.hash
-            # cambiato qui E di là dopo l'ultima volta: si tengono tutti e due
-            conflitto = diverso and d.hash_sync and d.hash != d.hash_sync and remoto != d.hash_sync
+            # cambiato qui E di là dopo l'ultima volta: si tengono tutti e due. Una versione già vista non è una
+            # modifica di là: è un dispositivo rimasto indietro (prima ogni salvataggio faceva un'«altra versione»)
+            visti = _versioni(d) if d is not None else []
+            conflitto = diverso and bool(visti) and d.hash != visti[0] and remoto not in visti
             vince_di_la = d is None or r["agg"] > d.agg
             if not vince_di_la and not conflitto:
                 continue
@@ -593,7 +595,7 @@ class Sincronizzatore:
                 perdente = a.file_di(d) if vince_di_la else nuovo
                 a.aggiungi_documento(d.cartella, _nome_copia(d.nome if vince_di_la else nome_remoto), perdente)
             if not vince_di_la:
-                d.hash_sync = remoto  # l'altra versione è al sicuro nella copia
+                d.hash_sync = _con_versione(remoto, d)  # l'altra versione è al sicuro nella copia
                 a.scrivi_riga(d)
                 continue
             c = cart.get(r.get("cartella"))
@@ -609,7 +611,8 @@ class Sincronizzatore:
             if not re.fullmatch(r"\.[a-z0-9]{1,8}", est):
                 est = ""
             x = Documento.da_mappa({**r, "id": d.id if d else 0, "cartella": cartella,
-                                    "file": d.file if d else f"{time.time_ns() // 1000}{est}", "hash_sync": remoto})
+                                    "file": d.file if d else f"{time.time_ns() // 1000}{est}",
+                                    "hash_sync": _con_versione(remoto, d) if d else remoto})
             if nuovo is not None:
                 os.makedirs(a.cartella_documenti, exist_ok=True)
                 shutil.copyfile(nuovo, a.file_di(x))
@@ -650,6 +653,16 @@ class Sincronizzatore:
             a.scrivi_riga(c)
             d.cartella = c.id
             a.scrivi_riga(d)
+
+
+def _versioni(d):
+    """Le versioni di un documento già passate dalla nuvola, la più recente prima (in hash_sync, separate da virgole:
+    resta un dato di questo computer, non si manda agli altri)."""
+    return [x for x in (d.hash_sync or "").split(",") if x]
+
+
+def _con_versione(h, d):
+    return ",".join(([h] + [x for x in _versioni(d) if x != h])[:30])
 
 
 def _nome_copia(nome):
