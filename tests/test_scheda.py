@@ -455,6 +455,43 @@ def prove_accettazione(q, w, imp, a, foto=None):
     ok(modifica_mezzo(w, a.cartella(cid)), "vettura aggiunta dall'archivio")
     mezzi = leggi_mezzi(a.cartella(cid).campi)
     ok([m_[0].valore for m_ in mezzi] == ["CD456EF", "ZZ999ZZ", "AA111AA"], f"tre vetture ({[m_[0].valore for m_ in mezzi]})")
+    # revisione e bollo della vettura: note con il promemoria nella cartella del cliente
+    from datetime import datetime as _dt
+    from tknote import dati as _dati
+    from tknote.accettazione import EditorScadenze, togli_scadenze
+
+    def scadenze(d):
+        e = d.findChild(EditorScadenze)
+        stato["editor"] = e is not None
+        if e:
+            e.scadenze[0].giorno, e.scadenze[0].ripeti = _dt(2030, 3, 15), _dati.DUE_ANNI
+            e.scadenze[1].giorno, e.scadenze[1].ripeti = _dt(2030, 1, 31), _dati.ANNO
+        _premi(d, "Salva")
+    _nel_dialogo(q, scadenze)
+    modifica_mezzo(w, a.cartella(cid), 2)
+    sc = sorted((n for n in a.tutte_note if n.cartella == cid and n.promemoria and not n.cestinata), key=lambda n: n.titolo)
+    ok(stato["editor"] and [(n.titolo, n.ripeti) for n in sc] == [("Bollo AA111AA", _dati.ANNO),
+                                                                  ("Revisione AA111AA", _dati.DUE_ANNI)]
+       and sc[1].promemoria == int(_dt(2030, 3, 15, 9).timestamp() * 1000), f"scadenze della vettura ({[n.titolo for n in sc]})")
+
+    def rilette(d):
+        e = d.findChild(EditorScadenze)
+        stato["date"] = [s.giorno for s in e.scadenze] if e else []
+        if foto:
+            from PySide6.QtWidgets import QScrollArea
+            ar = d.findChild(QScrollArea)
+            ar.verticalScrollBar().setValue(ar.verticalScrollBar().maximum())
+            q.processEvents()
+            d.grab().save(foto.replace(".png", "-scadenze.png"))
+        _premi(d, "Salva")
+    _nel_dialogo(q, rilette)
+    modifica_mezzo(w, a.cartella(cid), 2)
+    ok(stato["date"] == [_dt(2030, 3, 15, 9), _dt(2030, 1, 31, 9)]
+       and len([n for n in a.tutte_note if n.cartella == cid and n.promemoria and not n.cestinata]) == 2,
+       "le scadenze si rileggono, niente doppioni")
+    togli_scadenze(a, cid, mezzi[2])
+    ok(not [n for n in a.tutte_note if n.cartella == cid and n.promemoria and not n.cestinata],
+       "vettura tolta: le sue scadenze vanno nel cestino")
     if foto:
         from tknote.accettazione import archivio_mezzi
 

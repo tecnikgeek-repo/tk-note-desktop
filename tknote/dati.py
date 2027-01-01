@@ -75,8 +75,9 @@ class RigaLista:
         self.testo, self.fatta = testo, fatta
 
 
-RIPETI = ["Una volta sola", "Ogni giorno", "Ogni settimana", "Ogni mese", "Ogni anno"]
-MAI, GIORNO, SETTIMANA, MESE, ANNO = range(5)
+# «ogni 2 anni» in fondo: le versioni vecchie leggono un numero che non conoscono come «ogni anno»
+RIPETI = ["Una volta sola", "Ogni giorno", "Ogni settimana", "Ogni mese", "Ogni anno", "Ogni 2 anni"]
+MAI, GIORNO, SETTIMANA, MESE, ANNO, DUE_ANNI = range(6)
 
 
 class Nota:
@@ -936,6 +937,8 @@ def prossima(inizio, ripeti, da):
         prove = [_somma_mesi(inizio, i) for i in range(mesi, mesi + 2)]
     elif ripeti == ANNO:
         prove = [_somma_mesi(inizio, i * 12) for i in range(anni, anni + 2)]
+    elif ripeti == DUE_ANNI:
+        prove = [_somma_mesi(inizio, i * 24) for i in range(anni // 2, anni // 2 + 2)]
     else:
         prove = []
     return next((d for d in prove if d > da), None)

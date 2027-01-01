@@ -297,8 +297,58 @@ def prove_interfaccia():
     w.close()
 
 
+def prove_scadenze():
+    # stesse prove di test/scadenze_test.dart
+    from tknote import dati
+    from tknote.accettazione import EditorScadenze
+    from tknote.scadenze import con_scadenze, leggi_scadenze, note_per_scadenze, targa_di
+    from tknote.scheda import Campo, MODELLI_PRONTI
+    i = datetime(2027, 3, 15, 9)
+    ok(dati.prossima(i, dati.DUE_ANNI, datetime(2027, 1, 1)) == i
+       and dati.prossima(i, dati.DUE_ANNI, datetime(2027, 3, 16)) == datetime(2029, 3, 15, 9)
+       and dati.prossima(i, dati.DUE_ANNI, datetime(2029, 5, 1)) == datetime(2031, 3, 15, 9)
+       and dati.prossima(i, dati.DUE_ANNI, datetime(2030, 1, 1)) == datetime(2031, 3, 15, 9)
+       and dati.prossima(datetime(2028, 2, 29, 9), dati.DUE_ANNI, datetime(2029, 1, 1)) == datetime(2030, 2, 28, 9),
+       "«ogni 2 anni» salta un anno")
+    ok(dati.DUE_ANNI == 5 and dati.ANNO == 4 and dati.RIPETI[5] == "Ogni 2 anni", "«ogni 2 anni» in fondo, come sul telefono")
+    auto = next(m for m in MODELLI_PRONTI if m.id == "auto")
+    senza = next(m for m in MODELLI_PRONTI if not any("targa" in c.lower() for c in m.campi))
+    ok(con_scadenze(auto) and not con_scadenze(senza) and not con_scadenze(None), "scadenze solo con la targa")
+    mezzo = [Campo("Targa", "ab 123 cd"), Campo("Modello", "Fiat Panda"), Campo("Km", "")]
+    vuote = leggi_scadenze([], 7, targa_di(mezzo))
+    ok([s.tipo for s in vuote] == ["Revisione", "Bollo"] and all(s.giorno is None and s.nota is None for s in vuote),
+       "scadenze vuote")
+    vuote[0].giorno, vuote[0].ripeti = datetime(2027, 3, 15), dati.DUE_ANNI
+    vuote[1].giorno, vuote[1].ripeti = datetime(2027, 1, 31), dati.ANNO
+    salva, togli = note_per_scadenze(vuote, 7, mezzo)
+    ok(not togli and [n.titolo for n in salva] == ["Revisione AB 123 CD", "Bollo AB 123 CD"]
+       and salva[0].testo == "Scadenza della revisione: ab 123 cd · Fiat Panda"
+       and salva[1].testo == "Scadenza del bollo: ab 123 cd · Fiat Panda"
+       and salva[0].promemoria == int(datetime(2027, 3, 15, 9).timestamp() * 1000)
+       and salva[0].ripeti == dati.DUE_ANNI and all(n.cartella == 7 for n in salva), "revisione e bollo diventano note")
+    for k, n in enumerate(salva):
+        n.id = k + 1
+    di = leggi_scadenze(salva, 7, "AB123CD")
+    ok([s.nota.id for s in di] == [1, 2] and di[0].giorno == datetime(2027, 3, 15, 9) and di[0].ripeti == dati.DUE_ANNI
+       and all(s.nota is None for s in leggi_scadenze(salva, 8, "AB123CD")), "le scadenze si ritrovano")
+    ok(note_per_scadenze(di, 7, mezzo)[0] == [], "niente di cambiato, niente da salvare")
+    di[1].giorno, di[0].giorno = datetime(2028, 1, 31), None
+    s2, t2 = note_per_scadenze(di, 7, mezzo)
+    ok([n.id for n in s2] == [2] and s2[0].promemoria == int(datetime(2028, 1, 31, 9).timestamp() * 1000)
+       and [n.id for n in t2] == [1], "cambia il bollo, la revisione si toglie")
+    s3 = leggi_scadenze([], 7, "")
+    s3[0].giorno = datetime(2027, 3, 15)
+    ok(note_per_scadenze(s3, 7, [Campo("Targa", ""), Campo("Modello", "")])[0] == [], "senza targa non nasce niente")
+    e = EditorScadenze(di)
+    ok(e.v.count() == 3 and EditorScadenze.quando(di[1]).startswith("31/01/")
+       and EditorScadenze.quando(di[1]).endswith(" · ogni anno")
+       and EditorScadenze.quando(di[0]) == "nessuna data", "riquadro delle scadenze")
+    e.deleteLater()
+
+
 if __name__ == "__main__":
     prove_dati()
     prove_interfaccia()
+    prove_scadenze()
     print("\n" + ("TUTTO OK" if not ERRORI else f"{len(ERRORI)} PROVE FALLITE"))
     sys.exit(1 if ERRORI else 0)

@@ -5,15 +5,20 @@ Ogni accettazione ha il suo numero: uno nuovo = un'accettazione (e un PDF) in pi
 accettazione corretta, il PDF si sovrascrive. Dall'accettazione nasce la scheda dei lavori, con lo stesso numero.
 
 Qui anche i dati del cliente da compilare (EditorCampi) e «La tua attività», l'intestazione delle stampe."""
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea,
-                               QVBoxLayout, QWidget)
+from datetime import datetime
+
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from tknote.campi_cliente import (leggi_campi, leggi_intestazione, leggi_mezzi, nome_mezzo, salva_intestazione,
                                   salva_mezzo, scrivi_campi, scrivi_mezzi, chiave_mezzo, dato_della_visita)
 from tknote.conto import giorno_scritto
-from tknote.dati import Cartella, Nota
-from tknote.grafica import ACCENTO_2, NAVY_3, TkDialog, chiedi_testo, etichetta, mini, pulsante, titolo_sezione
+from tknote.dati import ANNO, DUE_ANNI, MAI, RIPETI, Cartella, Nota, prossima
+from tknote.grafica import (ACCENTO_2, NAVY_3, TkDialog, campo_data, chiedi_testo, etichetta, mini, pulsante,
+                            titolo_sezione)
+from tknote.scadenze import (ORA_SCADENZA_MEZZO, RIPETI_SCADENZA, con_scadenze, leggi_scadenze, note_per_scadenze,
+                             targa_di)
 from tknote.scheda import IVA_RIGHE, Campo, RigaScheda, Scheda
 
 
@@ -107,6 +112,106 @@ class EditorCampi(QWidget):
             self.campi.remove(c)
             self.ridisegna()
         _menu(self, [("modifica", "Rinomina", rinomina), ("cestino", "Togli", togli)], None)
+
+
+def salva_scadenze(ctx, cartella, mezzo, scadenze):
+    """Le scadenze della vettura diventano note con il promemoria nella cartella del cliente."""
+    a = ctx.archivio
+    salva, togli = note_per_scadenze(scadenze, cartella, mezzo, int(ctx.impostazioni.value("colore_nuove", 2)))
+    for n in salva:
+        a.salva_nota(n)
+    for n in togli:
+        a.cestina(n)
+
+
+def togli_scadenze(a, cartella, mezzo):
+    """La vettura esce dall'archivio del cliente: le sue scadenze non devono più suonare."""
+    for s in leggi_scadenze(a.tutte_note, cartella, targa_di(mezzo)):
+        if s.nota is not None:
+            a.cestina(s.nota)
+
+
+class EditorScadenze(QWidget):
+    """Revisione e bollo: il giorno e ogni quanto. Quel giorno alle 9 arriva l'avviso, sul computer e sul telefono.
+    Lavora sulla lista che riceve: si salva con la vettura."""
+
+    def __init__(self, scadenze, parent=None):
+        super().__init__(parent)
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(6)
+        self.ridisegna(scadenze)
+
+    def ridisegna(self, scadenze=None):
+        if scadenze is not None:
+            self.scadenze = scadenze
+        while self.v.count():
+            it = self.v.takeAt(0)
+            if it.widget() is not None:
+                it.widget().deleteLater()
+        for s in self.scadenze:
+            r = QWidget()
+            h = QHBoxLayout(r)
+            h.setContentsMargins(0, 0, 0, 0)
+            t = QLabel(f"Scadenza {s.tipo.lower()}\n{self.quando(s)}")
+            t.setStyleSheet("font-weight:700; color:#fff;")
+            t.setWordWrap(True)
+            h.addWidget(t, 1)
+            h.addWidget(pulsante("Cambia" if s.giorno else "Metti la data", lambda _=False, x=s: self._cambia(x),
+                                 "calendario", "ghost"))
+            self.v.addWidget(r)
+        spiega = etichetta("Il giorno della scadenza, alle 9, ti arriva l'avviso (anche sul telefono).", "sotto")
+        spiega.setWordWrap(True)
+        self.v.addWidget(spiega)
+
+    @staticmethod
+    def quando(s):
+        if s.giorno is None:
+            return "nessuna data"
+        inizio = datetime(s.giorno.year, s.giorno.month, s.giorno.day, ORA_SCADENZA_MEZZO)
+        p = prossima(inizio, s.ripeti, datetime.now()) or inizio
+        return giorno_scritto(p) + ("" if s.ripeti == MAI else " · " + RIPETI[s.ripeti].lower())
+
+    def _cambia(self, s):
+        d = TkDialog(self.window(), 400)
+        d.testa(None, f"Scadenza {s.tipo.lower()}", "Il giorno della scadenza e ogni quanto ti serve l'avviso.")
+        g = s.giorno or datetime.now()
+        data = QDateEdit(QDate(g.year, g.month, g.day))
+        campo_data(data)
+        data.setDisplayFormat("dddd d MMMM yyyy")
+        oggi = datetime.now()
+        data.setMinimumDate(QDate(oggi.year - 10, 1, 1))
+        data.setMaximumDate(QDate(oggi.year + 20, 12, 31))
+        d.corpo.addWidget(data)
+        d.corpo.addWidget(etichetta("La notifica ti serve…", "sotto"))
+        quante = QComboBox()
+        for _, t in RIPETI_SCADENZA:
+            quante.addItem(t)
+        attuale = s.ripeti if s.giorno else (DUE_ANNI if s.tipo == "Revisione" else ANNO)
+        quante.setCurrentIndex(next((i for i, (r, _) in enumerate(RIPETI_SCADENZA) if r == attuale), 0))
+        d.corpo.addWidget(quante)
+        errore = etichetta("", "errore")
+        errore.setWordWrap(True)
+        d.corpo.addWidget(errore)
+
+        def salva():
+            q = data.date().toPython()
+            r = RIPETI_SCADENZA[quante.currentIndex()][0]
+            if r == MAI and datetime(q.year, q.month, q.day, ORA_SCADENZA_MEZZO) < datetime.now():
+                errore.setText("Questa data è già passata: scegline una più avanti, o fai ripetere l'avviso.")
+                return
+            s.giorno, s.ripeti = datetime(q.year, q.month, q.day), r
+            d.accept()
+
+        def togli():
+            s.giorno = None
+            d.accept()
+        voci = [("Annulla", "ghost", d.reject), ("Salva", "accento", salva)]
+        if s.giorno:
+            voci.insert(0, ("Togli", "ghost", togli))
+        d.pulsanti(voci)
+        d.exec()
+        self.ridisegna()
 
 
 def _area(d):
@@ -515,6 +620,12 @@ def modifica_mezzo(ctx, c, indice=None):
                            "sotto")
             st.setWordWrap(True)
             v.addWidget(st)
+    from tknote.scheda_ui import modello_scelto
+    scad = None
+    if con_scadenze(modello_scelto(imp)):
+        v.addWidget(titolo_sezione("Scadenze"))
+        scad = EditorScadenze(leggi_scadenze(a.tutte_note, c.id, targa_di(vecchia) if vecchia else ""))
+        v.addWidget(scad)
     esito = {"ok": False}
 
     def salva():
@@ -531,6 +642,8 @@ def modifica_mezzo(ctx, c, indice=None):
             mezzi.append(m_)
         c.campi = scrivi_mezzi(mezzi)
         a.salva_cartella(c)
+        if scad is not None:
+            salva_scadenze(ctx, c.id, m_, scad.scadenze)
         esito["ok"] = True
         d.accept()
     _altezza(area, ctx.finestra)
@@ -585,9 +698,10 @@ def archivio_mezzi(ctx, c):
     def togli(k):
         cc = a.cartella(c.id)
         mezzi = leggi_mezzi(cc.campi)
-        if not conferma(d, f"Togliere {nome_mezzo(mezzi[k])}?", f"Non compare più fra quelli di {cc.nome}. Le schede dei "
-                        "lavori già fatti restano nella cartella.", si="Togli"):
+        if not conferma(d, f"Togliere {nome_mezzo(mezzi[k])}?", f"Non compare più fra quelli di {cc.nome} e le sue "
+                        "scadenze si tolgono. Le schede dei lavori già fatti restano nella cartella.", si="Togli"):
             return
+        togli_scadenze(a, cc.id, mezzi[k])
         del mezzi[k]
         cc.campi = scrivi_mezzi(mezzi)
         a.salva_cartella(cc)
@@ -661,6 +775,10 @@ def accettazione(ctx, cartella=None, dove=None):
     v.addWidget(storia)
     editor = EditorCampi(campi_da_mostrare(imp, ""))
     v.addWidget(editor)
+    scad = None
+    if con_scadenze(m):
+        scad = EditorScadenze([])
+        v.addWidget(scad)
 
     def indice():
         i = scelta.currentIndex()
@@ -678,6 +796,10 @@ def accettazione(ctx, cartella=None, dove=None):
             righe.append(f"e altri {len(fatti) - 8}, nella cartella del cliente")
         storia.setText(("Lavori già fatti:\n" + "\n".join(righe)) if righe else "")
         storia.setVisible(bool(righe))
+        if scad is not None:
+            cl = stato["cliente"]
+            scad.ridisegna(leggi_scadenze(a.tutte_note, cl.id if cl else None,
+                                          targa_di(stato["mezzi"][i]) if i is not None else ""))
 
     def carica_mezzi(c):
         stato["mezzi"] = leggi_mezzi(c.campi if c else "")
@@ -697,9 +819,10 @@ def accettazione(ctx, cartella=None, dove=None):
             return
         from tknote.grafica import conferma
         if not conferma(d, f"Togliere {nome_mezzo(stato['mezzi'][i])}?",
-                        f"Non compare più fra quelli di {c.nome}. Le schede dei lavori già fatti restano nella "
-                        "cartella.", si="Togli"):
+                        f"Non compare più fra quelli di {c.nome} e le sue scadenze si tolgono. Le schede dei lavori "
+                        "già fatti restano nella cartella.", si="Togli"):
             return
+        togli_scadenze(a, c.id, stato["mezzi"][i])
         del stato["mezzi"][i]
         c.campi = scrivi_mezzi(stato["mezzi"])
         a.salva_cartella(c)
@@ -788,6 +911,9 @@ def accettazione(ctx, cartella=None, dove=None):
             c.campi = salva_mezzo(c.campi, None, [Campo(x.nome) if dato_della_visita(x.nome) else x
                                                   for x in editor.campi])
         a.salva_cartella(c)
+        # revisione e bollo: note con il promemoria nella cartella del cliente
+        if scad is not None:
+            salva_scadenze(ctx, c.id, editor.campi, scad.scadenze)
         # la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
         s = Scheda.da_modello(m)
         s.numero = num
